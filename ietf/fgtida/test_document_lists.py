@@ -139,7 +139,8 @@ class DocumentListTests(TestCase):
         self.assertContains(response, 'Keep the rest of the document here.', count=1)
         self.assertContains(response, '<th scope="row">Author(s)</th><td>Example Author</td>')
         self.assertContains(response, '<th scope="row">Affiliation(s)</th><td>Individual expert</td>')
-        self.assertContains(response, '<th scope="row">Submission contact</th><td><a href="mailto:author@example.test">')
+        self.assertContains(response, '<th scope="row">Submission contact</th><td><a href="#" aria-disabled="true">(e-mail hidden)</a>')
+        self.assertNotContains(response, 'author@example.test')
 
         self.assertEqual(self.client.post('/admin/fgtida/publicdocumenttype/add/', {'name': 'Technical note'}).status_code, 302)
         public_type = PublicDocumentType.objects.get(name='Technical note')
@@ -153,7 +154,8 @@ class DocumentListTests(TestCase):
         detail = self.client.get(url + 'revision/0.0/')
         self.assertNotContains(detail, '<th scope="row">Type</th>')
         self.assertContains(detail, '<th scope="row">Author(s)</th><td>Edited Author</td>')
-        self.assertContains(detail, 'mailto:editor@example.test')
+        self.assertNotContains(detail, 'editor@example.test')
+        self.assertContains(self.client.get(edit), 'editor@example.test')
         self.assertContains(self.client.get('/doc/', {'type': f'public-{public_type.pk}'}), title)
         self.assertEqual(self.client.get(url + 'download/0.0/').status_code, 200)
 
@@ -216,7 +218,7 @@ class DocumentListTests(TestCase):
         group = Group.objects.create(acronym='tidawg42', name='Future topic', type_id='wg', state_id='active', parent=self.root)
         WorkingGroupConfiguration.objects.create(group=group, number=42)
         page = self.client.get('/')
-        for label in ['WG42 : Future topic', 'NWI for Incubation', 'Submit NWI(New Work Item)', 'LS Inputs', 'LS Outputs', 'Upcoming meetings', 'Past meetings']:
+        for label in ['WG42 : Future topic', 'NWI for Incubation', 'Submit NWI (New Work Item)', 'LS Inputs', 'LS Outputs', 'Upcoming meetings', 'Past meetings']:
             self.assertContains(page, label)
         for removed in ['Proposed groups', 'Concluded groups', 'Meeting archive', 'Submit a proposal / contribution']:
             self.assertNotContains(page, removed)

@@ -26,13 +26,9 @@ def categories():
 
 def groups():
     # The parent relationship is authoritative; no dependency on repository names.
-    selected = Group.objects.filter(acronym='tida').values_list('pk', flat=True)
-    identifiers = set(selected)
-    frontier = identifiers.copy()
-    while frontier:
-        frontier = set(Group.objects.filter(parent_id__in=frontier).values_list('pk', flat=True)) - identifiers
-        identifiers.update(frontier)
-    return Group.objects.filter(pk__in=identifiers).select_related('tida_configuration')
+    # The tree is cached and cleared when any group changes (page_cache.py).
+    from .page_cache import group_ids
+    return Group.objects.filter(pk__in=group_ids()).select_related('tida_configuration')
 
 
 def documents(include_uncatalogued=False, include_duplicates=False):
@@ -60,6 +56,16 @@ def meetings():
     return Meeting.objects.filter(type_id='tida')
 
 
+def current_meeting():
+    """The meeting under way, else the next one, else the most recent."""
+    from datetime import timedelta
+    today = timezone.localdate()
+    recent = meetings().filter(date__lte=today).order_by('-date').first()
+    if recent and recent.date + timedelta(days=max(recent.days, 1) - 1) >= today:
+        return recent
+    return meetings().filter(date__gte=today).order_by('date').first() or recent
+
+
 def actor_for(user=None):
     if user and user.is_authenticated:
         name = user.get_full_name() or user.username
@@ -74,6 +80,19 @@ def save_document(doc, actor, note, data=None, filename=None, state=None, sessio
     """Use native DocEvent/DocHistory and the native document artifact paths."""
     if data is not None:
         from .files import extract_text
+        # Published Office files must not make readers' computers contact
+        # outside servers (attached templates, linked images, file links).
+        # The received bytes are scanned and kept privately in the disk file
+        # store; the cleaned copy is scanned, previewed and published.
+        from .office_safety import neutralize
+        received = data
+        data, removed_links = neutralize(data, filename)
+        if removed_links:
+            from .file_safety import validate_file
+            from . import blobstore
+            validate_file(received, filename)
+            source_metadata = {**(source_metadata or {}), 'received_sha256': blobstore.put(received),
+                               'external_links_removed': removed_links[:50]}
         text = extract_text(data, filename)
         if doc.pk:
             doc.rev = Document.objects.select_for_update().get(pk=doc.pk).rev

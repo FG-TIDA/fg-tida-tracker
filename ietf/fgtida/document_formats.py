@@ -88,7 +88,10 @@ def download(request, pk):
     from .versioning import public_version
     filename = f'{record.document.name}-{public_version(record.document, record.revision)}.{record.kind}'
     from .file_safety import require_clean
-    require_clean(bytes(record.content), record.filename)
+    data = record.data
+    require_clean(data, record.filename)
+    from .office_safety import neutralize
+    data, _ = neutralize(data, record.filename or f'alternative.{record.kind}')
     mime = {'pdf': 'application/pdf', 'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'zip': 'application/zip'}[record.kind]
-    return FileResponse(io.BytesIO(bytes(record.content)), as_attachment=True, filename=filename, content_type=mime,
+    return FileResponse(io.BytesIO(data), as_attachment=True, filename=filename, content_type=mime,
         headers={'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store'})

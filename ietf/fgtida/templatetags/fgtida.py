@@ -91,6 +91,16 @@ def account_person(user):
 
 
 @register.simple_tag
+def account_label(user):
+    """Name shown in the user menu: never the account's e-mail address."""
+    if not getattr(user, 'is_authenticated', False):
+        return 'User'
+    person = account_person(user)
+    name = (getattr(person, 'plain_name', None) and person.plain_name()) or getattr(person, 'name', '') or user.get_full_name()
+    return name or (user.username or '').split('@', 1)[0] or 'Account'
+
+
+@register.simple_tag
 def document_type(doc, current=None):
     from ietf.fgtida.models import PublicDocumentType
     from ..document_types import singular, source_type
@@ -214,7 +224,9 @@ def rich_rst(value, source_url=''):
     if rendered is None:
         try:
             from ietf.fgtida.parser_process import environment
-            result=subprocess.run([sys.executable,'-m','ietf.fgtida.rst_worker'],input=text.encode(),
+            from ..processing import run as run_isolated
+            # Page views are not queued behind uploads; the renderer only runs at low priority.
+            result=run_isolated([sys.executable,'-m','ietf.fgtida.rst_worker'],slot=False,input=text.encode(),
                 capture_output=True,check=True,timeout=15,env=environment())
             # Cache parser output, then sanitize for this exact package context.
             # Sanitizing first would discard the image source attributes.
@@ -311,3 +323,33 @@ def document_download_url(doc):
     if not snapshot_allowed(doc):
         return reverse('fgtida:document', args=[doc.name])
     return reverse('fgtida:download', args=[doc.name, public_version(doc)])
+
+
+_static_versions = {}
+
+
+@register.simple_tag
+def versioned_static(path):
+    """Static URL with a content hash, so browsers fetch a file again exactly when it changes."""
+    import hashlib
+    from django.conf import settings
+    from django.contrib.staticfiles import finders
+    from django.contrib.staticfiles.storage import staticfiles_storage
+    from django.templatetags.static import static
+    version = None if settings.DEBUG else _static_versions.get(path)
+    if version is None:
+        location = None
+        try:
+            candidate = staticfiles_storage.path(path)
+            import os
+            location = candidate if os.path.isfile(candidate) else None
+        except (NotImplementedError, ValueError, OSError):
+            location = None
+        location = location or finders.find(path)
+        if location:
+            with open(location, 'rb') as source:
+                version = hashlib.file_digest(source, 'sha256').hexdigest()[:12]
+        else:
+            version = 'missing'
+        _static_versions[path] = version
+    return f'{static(path)}?v={version}'
