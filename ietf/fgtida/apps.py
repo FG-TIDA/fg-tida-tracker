@@ -22,3 +22,8 @@ class FgTidaConfig(AppConfig):
         from .page_cache import clear_groups
         post_save.connect(clear_groups, sender=Group, dispatch_uid='fgtida-group-cache-save')
         post_delete.connect(clear_groups, sender=Group, dispatch_uid='fgtida-group-cache-delete')
+        from .email_masking import clear_list_cache
+        from ietf.mailinglists.models import NonWgMailingList
+        for model in (Group, NonWgMailingList):
+            post_save.connect(clear_list_cache, sender=model, dispatch_uid=f'fgtida-list-addresses-save-{model.__name__}')
+            post_delete.connect(clear_list_cache, sender=model, dispatch_uid=f'fgtida-list-addresses-delete-{model.__name__}')

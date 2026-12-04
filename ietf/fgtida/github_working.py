@@ -54,6 +54,8 @@ def download(request, name):
     from .file_safety import require_clean
     data = bytes(copy.data)
     require_clean(data, copy.filename)
+    from .email_redaction import for_download
+    data = for_download(request, data, copy.filename)
     return FileResponse(io.BytesIO(data), as_attachment=True,
         filename=copy.filename, content_type='application/octet-stream',
         headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})

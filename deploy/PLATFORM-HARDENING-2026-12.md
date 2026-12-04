@@ -124,6 +124,7 @@ overwritten). To clean one, upload it again as a new revision.
 | `FGTIDA_RATE_LIMITS` | `true` in production | Per-address request limits. |
 | `FGTIDA_PUBLIC_PAGE_CACHE_SECONDS` | `60` in production | Cache public list pages for visitors. |
 | `FGTIDA_PUBLIC_EMAILS` | (none) | Addresses shown on the site besides the Secretariat (comma-separated). Leave empty to show only the Secretariat. |
+| `FGTIDA_PUBLIC_EMAIL_DOMAINS` | `lists.itu.int` | Mailing-list domains: every address there is shown (comma-separated). |
 
 ## Tests
 
@@ -151,13 +152,28 @@ the scanner is down, former exemptions rescanned and blocked on detection).
   visitor, signed in or not, sees a personal address: in document metadata,
   liaison pages, previews, extracted text and CSV/JSON/calendar output each
   one is replaced by `(e-mail hidden)` and `mailto:` links to it are
-  disabled. The Secretariat address (`tsbfgtida@itu.int`) and any in
-  `FGTIDA_PUBLIC_EMAILS` are the only ones shown. The user menu shows the
-  person's name rather than the account address. Form fields (sign-in,
-  password reset, the person's own account settings) keep what the person
-  typed, and the Django administration at `/admin/` is unchanged so staff can
-  manage accounts. Downloadable original files are not changed: addresses
-  printed inside a PDF or Word document stay in that document.
+  disabled. Shown as they are: the Secretariat address (`tsbfgtida@itu.int`),
+  any in `FGTIDA_PUBLIC_EMAILS`, and mailing lists (each group's list address,
+  the platform's other mailing lists, and any address at a domain in
+  `FGTIDA_PUBLIC_EMAIL_DOMAINS`, by default `lists.itu.int`). The user menu
+  shows the person's name rather than the account address. Form fields
+  (sign-in, password reset, the person's own account settings) keep what the
+  person typed, and the Django administration at `/admin/` is unchanged so
+  staff can manage accounts.
+- **No contact addresses in public metadata**: document pages no longer have
+  a "Submission contact" row, author and affiliation lines are shown without
+  any address, and liaison pages list contact names only. The submitter's
+  name and address remain in the administration pages (Contributions,
+  Documents > attribution).
+- **Addresses hidden inside downloaded files** (`email_redaction.py`).
+  Contributions, submissions and documents handed out for download have
+  personal addresses replaced by `(e-mail hidden)` in RST/Markdown/text/HTML
+  sources, in Word, Excel and PowerPoint files (text and `mailto:` links) and
+  in every such file inside a ZIP package. The archive keeps the received
+  bytes; staff download the file as received. PDF files, images, GitHub
+  release `.tar.gz` archives and session-material `.tar` bundles are handed
+  out unchanged. An address that Word split over several formatting runs is
+  not recognised.
 - **Private originals cleaned on download**: contribution originals, revision
   originals, Word/ZIP alternatives and documents archived before the first
   round now have external Office links removed when they are downloaded. The

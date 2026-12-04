@@ -139,8 +139,9 @@ class DocumentListTests(TestCase):
         self.assertContains(response, 'Keep the rest of the document here.', count=1)
         self.assertContains(response, '<th scope="row">Author(s)</th><td>Example Author</td>')
         self.assertContains(response, '<th scope="row">Affiliation(s)</th><td>Individual expert</td>')
-        self.assertContains(response, '<th scope="row">Submission contact</th><td><a href="#" aria-disabled="true">(e-mail hidden)</a>')
+        self.assertNotContains(response, 'Submission contact')
         self.assertNotContains(response, 'author@example.test')
+        self.assertNotContains(response, '(e-mail hidden)</td>')
 
         self.assertEqual(self.client.post('/admin/fgtida/publicdocumenttype/add/', {'name': 'Technical note'}).status_code, 302)
         public_type = PublicDocumentType.objects.get(name='Technical note')

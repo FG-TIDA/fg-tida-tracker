@@ -35,3 +35,5 @@ SECRETARIAT_SUPPORT_EMAIL = 'tsbfgtida@itu.int'
 # (the Render profile enables it and starts the worker; see submission_jobs.py).
 FGTIDA_BACKGROUND_SUBMISSIONS = os.environ.get('FGTIDA_BACKGROUND_SUBMISSIONS', 'false').lower() == 'true'
 FGTIDA_PUBLIC_EMAILS = [address.strip() for address in os.environ.get('FGTIDA_PUBLIC_EMAILS', '').split(',') if address.strip()]
+# Mailing-list domains: every address there is a list, shown on the site.
+FGTIDA_PUBLIC_EMAIL_DOMAINS = [domain.strip() for domain in os.environ.get('FGTIDA_PUBLIC_EMAIL_DOMAINS', 'lists.itu.int').split(',') if domain.strip()]

@@ -142,6 +142,8 @@ def release_artifact(request,pk,revision,kind):
     release=get_object_or_404(WorkItemRelease,work_item=item,revision=revision)
     if kind=='manifest':
         data=json.dumps(release.manifest,ensure_ascii=False,indent=2).encode()
+        from .email_redaction import for_download
+        data=for_download(request,data,'manifest.json')
         mime,extension='application/json','.json'
     elif kind=='source':
         data=bytes(release.source_archive)

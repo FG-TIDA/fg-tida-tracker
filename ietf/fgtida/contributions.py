@@ -371,6 +371,9 @@ def detail(request, pk, download=False, source=False):
         # template/image/file links are removed from the copy handed out.
         from .office_safety import neutralize
         data, _ = neutralize(data, 'source.zip' if source else item.filename)
+        # Addresses in the submitted content are hidden; staff receive it as submitted.
+        from .email_redaction import for_download
+        data = for_download(request, data, 'source.zip' if source else item.filename)
         response = HttpResponse(data, content_type='application/octet-stream')
         response['Content-Disposition'] = content_disposition_header(True, 'source.zip' if source else item.filename)
         response['X-Content-Type-Options'] = 'nosniff'
@@ -644,6 +647,8 @@ def revision_original(request, pk, rev):
     require_clean(data, original.filename)
     from .office_safety import neutralize
     data, _ = neutralize(data, original.filename)
+    from .email_redaction import for_download
+    data = for_download(request, data, original.filename)
     return FileResponse(io.BytesIO(data), as_attachment=True, filename='submitted-source.zip',
         content_type='application/zip', headers={'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store'})
 
@@ -690,6 +695,8 @@ def asset(request, pk, path):
     data = unpack(bytes(item.source_archive)).get(path)
     if data is None:
         raise Http404
+    from .email_redaction import for_download
+    data = for_download(request, data, path)
     from django.utils.http import content_disposition_header
     mime = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif'}.get(Path(path).suffix.lower())
     response = HttpResponse(data, content_type=mime or 'application/octet-stream')
