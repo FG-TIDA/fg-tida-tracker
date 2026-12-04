@@ -172,7 +172,8 @@ the scanner is down, former exemptions rescanned and blocked on detection).
 - **Submissions in the background** (`submission_jobs.py`). On Render the
   submit form now only checks its fields, stores the request and returns at
   once. A low-priority worker (`process_fgtida_submissions --loop`, started
-  by `render_start.py`) fetches, scans, converts and archives the source with
+  by `render_start.py`; it logs `Submission worker started` when the service
+  starts and one line per batch it processes) fetches, scans, converts and archives the source with
   exactly the same checks as before. The visitor sees a status page that
   refreshes until the contribution is created, or lists the problems with a
   pre-filled form to correct them. The submission deadline is judged at the

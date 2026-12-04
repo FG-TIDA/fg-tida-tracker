@@ -23,13 +23,20 @@ class Command(BaseCommand):
             os.nice(10)  # Page requests take precedence.
         except (AttributeError, OSError):
             pass
+        # One line at start so the service log shows the worker is running.
+        self.stdout.write(f'Submission worker started (pid {os.getpid()}, checking every {options["interval"]:g}s).')
+        self.stdout.flush()
         while True:
             close_old_connections()
             try:
                 handled = run_once(options['limit'])
             except Exception as error:  # Database restarts etc.: wait and retry.
-                self.stderr.write(f'Submission worker pass failed: {type(error).__name__}; retrying.')
+                detail = (str(error).strip().splitlines() or [''])[0][:200]
+                self.stderr.write(f'Submission worker pass failed: {type(error).__name__}: {detail}; retrying.')
                 handled = 0
                 time.sleep(10)
-            if not handled:
+            if handled:
+                self.stdout.write(f'Submission worker processed {handled} submission(s).')
+                self.stdout.flush()
+            else:
                 time.sleep(options['interval'])
