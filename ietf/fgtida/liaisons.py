@@ -6,6 +6,7 @@ from django.db.models.functions import Cast, Coalesce
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from . import core
+from .email_masking import without_addresses
 from .page_cache import public_page
 from .models import DocumentListing
 
@@ -111,7 +112,8 @@ def detail(request, pk):
         'file_kind': {'zip': 'ZIP package', 'docx': 'Word document', 'pdf': 'PDF'}.get(extension, extension.upper()),
         'package_files': metadata.get('package_files', []),
         'links_removed': bool(metadata.get('external_links_removed')),
-        'contacts': [line for line in (attribution.contacts.splitlines() if attribution else []) if line.strip()],
+        # Names only: contact addresses stay in the administration pages.
+        'contacts': [name for name in (without_addresses(line) for line in (attribution.contacts.splitlines() if attribution else [])) if name],
         'days_left': (listing.deadline - today).days if listing.deadline else None,
         'in_reply_to_public': listing.in_reply_to if listing.in_reply_to and core.documents().filter(pk=listing.in_reply_to.document_id).exists() else None,
     })

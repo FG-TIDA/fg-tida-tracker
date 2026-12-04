@@ -139,8 +139,9 @@ class DocumentListTests(TestCase):
         self.assertContains(response, 'Keep the rest of the document here.', count=1)
         self.assertContains(response, '<th scope="row">Author(s)</th><td>Example Author</td>')
         self.assertContains(response, '<th scope="row">Affiliation(s)</th><td>Individual expert</td>')
-        self.assertContains(response, '<th scope="row">Submission contact</th><td><a href="#" aria-disabled="true">(e-mail hidden)</a>')
+        self.assertNotContains(response, 'Submission contact')
         self.assertNotContains(response, 'author@example.test')
+        self.assertNotContains(response, '(e-mail hidden)</td>')
 
         self.assertEqual(self.client.post('/admin/fgtida/publicdocumenttype/add/', {'name': 'Technical note'}).status_code, 302)
         public_type = PublicDocumentType.objects.get(name='Technical note')
@@ -201,6 +202,24 @@ class DocumentListTests(TestCase):
         self.assertEqual(self.client.post(url, values).status_code, 302)
         self.assertFalse(DocumentListing.objects.filter(document=doc).exists())
         self.assertEqual(self.client.get('/doc/fg-tida-i-001/').status_code, 200)
+
+    def test_admin_rejects_a_liaison_statement_that_is_already_recorded(self):
+        def add(name, title, reference, upload):
+            values = self.admin_payload('/admin/doc/document/add/', {
+                'name': name, 'title': title, 'type': 'tida', 'group': self.root.pk, 'upload': upload,
+                'comment_about_changes': 'Record liaison', 'document_direction': 'input', 'document_source': 'ITU-T SG13',
+                'document_reference': reference, '_save': 'Save'})
+            return self.client.post('/admin/doc/document/add/', values)
+        received = self.word_file().read()
+        self.assertEqual(add('sp18-sg13-00999', 'LS on example topic', 'SG13-LS999', SimpleUploadedFile('ls.docx', received)).status_code, 302)
+        again = add('sp18-sg13-00999-copy', 'LS on another topic', 'SG13 LS999', SimpleUploadedFile('other.pdf', b'%PDF-1.4 other'))
+        self.assertEqual(again.status_code, 200)
+        self.assertIn('document_reference', again.context['adminform'].form.errors)
+        same_file = add('sp18-sg13-01000', 'LS on a third topic', 'SG13-LS1000', SimpleUploadedFile('renamed.docx', received))
+        self.assertIn('upload', same_file.context['adminform'].form.errors)
+        same_title = add('sp18-sg13-01001', 'LS on Example Topic', 'SG13-LS1001', SimpleUploadedFile('third.pdf', b'%PDF-1.4 third'))
+        self.assertIn('title', same_title.context['adminform'].form.errors)
+        self.assertEqual(DocumentListing.objects.filter(source='ITU-T SG13').count(), 1)
 
     def test_listing_rejects_non_document_and_out_of_scope_meeting(self):
         from .admin import DocumentForm

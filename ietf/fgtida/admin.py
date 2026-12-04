@@ -689,6 +689,7 @@ class DocumentForm(forms.ModelForm):
             filename = upload.name if upload else self.instance.uploaded_filename
             if Path(filename or '').suffix.lower() not in {'.pdf', '.docx', '.rst', '.zip'}:
                 self.add_error('upload', 'Input and output documents require an RST source ZIP, RST, PDF or Word (.docx) file.')
+            self.reject_duplicate_liaison(values)
         if values.get('version'):
             from .versioning import next_version
             if not values.get('upload'):
@@ -727,6 +728,56 @@ class DocumentForm(forms.ModelForm):
         if session and values.get('group') and session.group_id != values['group'].pk:
             self.add_error('meeting_session', 'Select a session for the document’s owning group.')
         return values
+
+
+    def reject_duplicate_liaison(self, values):
+        """Stop a liaison statement that is already recorded from being added twice.
+
+        Same checks as ``import_fgtida_liaisons``: the sender's reference, the
+        uploaded file (as received or as published) and, for a new document,
+        the title. The document being edited is never its own duplicate.
+        """
+        import hashlib, re, unicodedata
+        from .models import DocumentVersion
+        others = DocumentListing.objects.filter(document__group__in=core.groups())
+        versions = DocumentVersion.objects.filter(document__group__in=core.groups())
+        if self.instance.pk:
+            others = others.exclude(document=self.instance.pk)
+            versions = versions.exclude(document=self.instance.pk)
+
+        def label(document):
+            listing = DocumentListing.objects.filter(document=document).first()
+            return f'{(listing.reference if listing else "") or document.name} ({document.title[:80]})'
+
+        def plain(text):
+            return re.sub(r'[^0-9a-z]+', '', unicodedata.normalize('NFKC', text or '').casefold())
+
+        reference = plain(values.get('document_reference'))
+        if reference:
+            for listing in others.exclude(reference='').select_related('document'):
+                if plain(listing.reference) == reference:
+                    self.add_error('document_reference', f'This liaison statement is already recorded: {label(listing.document)}. Edit that one instead.')
+                    break
+            else:
+                found = versions.filter(source_metadata__liaison_reference__iexact=values['document_reference'].strip()).select_related('document').first()
+                if found:
+                    self.add_error('document_reference', f'This liaison statement is already recorded: {label(found.document)}. Edit that one instead.')
+        upload = values.get('upload')
+        if upload:
+            digest = hashlib.sha256()
+            for chunk in upload.chunks():
+                digest.update(chunk)
+            upload.seek(0)
+            digest = digest.hexdigest()
+            found = (versions.filter(source_metadata__file_sha256=digest) | versions.filter(source_metadata__received_sha256=digest)).select_related('document').first()
+            if found:
+                self.add_error('upload', f'This file is already published as {label(found.document)}.')
+        if not self.instance.pk and values.get('title'):
+            title = plain(values['title'])
+            for listing in others.select_related('document'):
+                if plain(listing.document.title) == title:
+                    self.add_error('title', f'A liaison statement with this title is already recorded: {label(listing.document)}.')
+                    break
 
 
 class DocumentFormatInline(admin.TabularInline):

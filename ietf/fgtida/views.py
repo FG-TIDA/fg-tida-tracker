@@ -281,6 +281,12 @@ def document(request, name, rev=None):
         authors = []
     from .author_links import document_people
     author_entries, submitted_by = document_people(doc, authors, credits, assigned_authors)
+    # Public metadata shows names only: contact addresses stay in the administration pages.
+    from .email_masking import without_addresses
+    for entry in author_entries:
+        entry['name'] = without_addresses(entry['name'])
+    author_entries = [entry for entry in author_entries if entry['name']]
+    credits = {**credits, 'affiliations': [value for value in (without_addresses(line) for line in credits.get('affiliations', [])) if value]}
     return render(request, 'fgtida/document.html', {'doc': doc, 'snapshot': snapshot,
         'working_source': working_source, 'reading_title': reading_title,
         'working_pdf_current': working_pdf_current, 'working_pdf_version': working_pdf_version(work_item),
@@ -300,7 +306,7 @@ def document(request, name, rev=None):
         'events': doc.docevent_set.select_related('by')[:100],
         'authors': authors, 'author_entries': author_entries, 'submitted_by': submitted_by, 'credits': credits, 'source_records': source_records,
         'credit_edit_item': owned_contribution(doc, request.user),
-        'document_metadata_rows': 4 + bool(credits.get('affiliations')) + bool(credits.get('contact_emails') or credits.get('contacts')) + bool(submitted_by),
+        'document_metadata_rows': 4 + bool(credits.get('affiliations')) + bool(submitted_by),
         'sessions': doc.session_set.select_related('meeting'),
         'relationships': RelatedDocument.objects.filter(source=doc, target__in=core.documents()).select_related('target', 'relationship'),
         'incoming': RelatedDocument.objects.filter(target=doc, source__in=core.documents()).select_related('source', 'relationship'),
@@ -342,11 +348,16 @@ def download(request, name, rev):
         raise
     filename = f'{doc.name}-{public_version(doc,rev)}{file.suffix}'
     from .office_safety import OFFICE_SUFFIXES, neutralize
-    if file.suffix.lower() in {*OFFICE_SUFFIXES, '.zip'}:
+    from .email_redaction import TEXT_SUFFIXES, for_download
+    if file.suffix.lower() in {*OFFICE_SUFFIXES, '.zip', *TEXT_SUFFIXES}:
         # Revisions archived before external Office links were removed at
-        # upload are cleaned as they are downloaded; the archive is unchanged.
+        # upload are cleaned as they are downloaded, and personal e-mail
+        # addresses are hidden from everyone but staff. The archive is unchanged.
         with source:
-            data, _ = neutralize(source.read(), file.name)
+            data = source.read()
+        if file.suffix.lower() not in TEXT_SUFFIXES:
+            data, _ = neutralize(data, file.name)
+        data = for_download(request, data, file.name)
         response = FileResponse(io.BytesIO(data), as_attachment=True, filename=filename)
     else:
         response = FileResponse(source, as_attachment=True, filename=filename)
@@ -605,6 +616,9 @@ def document_text(request, name, rev):
         from django.core.exceptions import PermissionDenied
         raise PermissionDenied('Document text is awaiting security checks.')
     from django.utils.http import content_disposition_header
+    if not (request.user.is_authenticated and request.user.is_staff):
+        from .email_redaction import redact_text
+        text, _ = redact_text(text)
     response = HttpResponse(text, content_type='text/plain; charset=utf-8')
     response['Content-Disposition'] = content_disposition_header(True, f'{name}-{rev}.txt')
     response['X-Content-Type-Options'] = 'nosniff'
