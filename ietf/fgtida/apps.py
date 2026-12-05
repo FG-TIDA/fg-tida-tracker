@@ -27,3 +27,6 @@ class FgTidaConfig(AppConfig):
         for model in (Group, NonWgMailingList):
             post_save.connect(clear_list_cache, sender=model, dispatch_uid=f'fgtida-list-addresses-save-{model.__name__}')
             post_delete.connect(clear_list_cache, sender=model, dispatch_uid=f'fgtida-list-addresses-delete-{model.__name__}')
+        from .models import MeetingPhoto
+        from .photos import remove_photo_files
+        post_delete.connect(remove_photo_files, sender=MeetingPhoto, dispatch_uid='fgtida-photo-files')
