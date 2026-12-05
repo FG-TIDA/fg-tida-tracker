@@ -50,7 +50,8 @@ class MeetingPhotoAdmin(admin.ModelAdmin):
     fields = ['large_preview', 'meeting', 'section', 'caption', 'alt_text', 'credit', 'taken_at', 'order', 'is_cover', 'published', 'original_name', 'width', 'height']
     readonly_fields = ['large_preview', 'meeting', 'original_name', 'width', 'height']
     list_per_page = 50
-    actions = ['publish', 'unpublish']
+    # Re-enabled here only (disabled site-wide in ietf/urls.py): keeps Django's confirmation page and permission check.
+    actions = ['publish', 'unpublish', 'delete_selected']
 
     def get_queryset(self, request):
         return super().get_queryset(request).filter(meeting__in=core.meetings()).select_related('meeting')

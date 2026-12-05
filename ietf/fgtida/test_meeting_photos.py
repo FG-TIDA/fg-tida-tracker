@@ -140,6 +140,39 @@ class PhotoLibraryTests(TestCase):
             self.assertEqual(MeetingPhoto.objects.get().original_name, 'evil.jpg')
             self.assertFalse(Path(folder).parent.joinpath('evil.jpg').exists())
 
+    def test_admin_lists_and_uploads_meeting_photos(self):
+        index = self.client.get('/admin/')
+        self.assertContains(index, '/admin/fgtida/meetingphoto/')
+        self.add()
+        self.assertContains(self.client.get('/admin/fgtida/meetingphoto/'), 'Day 1')
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        response = self.client.post('/admin/fgtida/meetingphoto/add/', {'meeting': self.meeting.pk, 'section': 'Day 2',
+            'photos': [SimpleUploadedFile('new.jpg', photo_bytes(colour=(200, 40, 10), pattern=3), 'image/jpeg')]})
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(MeetingPhoto.objects.filter(section='Day 2').exists())
+
+    def test_superuser_edits_and_deletes_photos_with_their_files(self):
+        first = self.add()
+        second = store(self.meeting, prepare(photo_bytes(colour=(200, 40, 10), pattern=3), 'b.jpg'), original_name='b.jpg')
+        change = f'/admin/fgtida/meetingphoto/{first.pk}/change/'
+        self.assertContains(self.client.get(change), 'Delete')
+        response = self.client.post(change, {'section': 'Day 2', 'caption': 'Opening session', 'alt_text': 'Delegates in the room',
+            'credit': 'ITU', 'taken_at_0': '', 'taken_at_1': '', 'order': 5, 'is_cover': 'on', 'published': 'on'})
+        self.assertEqual(response.status_code, 302)
+        first.refresh_from_db()
+        self.assertEqual((first.section, first.caption, first.is_cover), ('Day 2', 'Opening session', True))
+        files = [(field.storage, field.name) for photo in (first, second) for field in (photo.image, photo.thumbnail)]
+        self.assertTrue(all(storage.exists(name) for storage, name in files))
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(f'/admin/fgtida/meetingphoto/{first.pk}/delete/', {'post': 'yes'})
+        self.assertEqual(response.status_code, 302)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post('/admin/fgtida/meetingphoto/', {'action': 'delete_selected',
+                '_selected_action': [second.pk], 'post': 'yes'})
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(MeetingPhoto.objects.exists())
+        self.assertFalse(any(storage.exists(name) for storage, name in files))
+
     def test_navigation_links_to_the_photo_library(self):
         response = self.client.get(reverse('fgtida:photo-library'))
         self.assertContains(response, reverse('fgtida:photo-library'))

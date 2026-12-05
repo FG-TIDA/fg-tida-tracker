@@ -155,6 +155,17 @@ def store(meeting, prepared, *, original_name='', section='', caption='', alt_te
     return photo
 
 
+def remove_photo_files(sender, instance, **kwargs):
+    """Delete both renditions once the deletion is committed (also on meeting deletion)."""
+    names = [(field.storage, field.name) for field in (instance.image, instance.thumbnail) if field and field.name]
+
+    def remove():
+        for storage, name in names:
+            if storage.exists(name):
+                storage.delete(name)
+    transaction.on_commit(remove)
+
+
 def published():
     return MeetingPhoto.objects.filter(published=True, meeting__in=core.meetings())
 
