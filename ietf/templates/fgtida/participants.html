@@ -1,16 +1,16 @@
 {% extends 'base.html' %}
-{% block title %}Registered Participants | {{ meeting.display_title }}{% endblock %}
+{% block title %}{{ roster_title }} | {{ meeting.display_title }}{% endblock %}
 {% block content %}
 {% include 'fgtida/meeting_nav.html' %}
-<section class="fg-participants" aria-label="Registered participants">
+<section class="fg-participants" aria-label="{{ roster_title }}">
 <header class="fg-participants-header">
 <form method="get" class="fg-participants-meeting"><label class="visually-hidden" for="participant-meeting">Meeting</label><select id="participant-meeting" name="meeting" class="form-select" aria-label="Meeting">{% for choice in meeting_choices %}<option value="{{ choice.number }}" {% if choice.pk == meeting.pk %}selected{% endif %}>Meeting - {{ choice.date|date:"j M Y" }}</option>{% endfor %}</select><noscript><button class="btn btn-outline-primary mt-2" type="submit">Show participants</button></noscript></form>
-<div class="fg-participants-heading"><h1>Registered Participants - {{ meeting.display_title }}</h1>
-<div class="fg-participants-totals" aria-label="Registration statistics"><span>Onsite: {% if attendance_known %}{{ onsite }}{% else %}-{% endif %}</span><span>Online: {% if attendance_known %}{{ online }}{% else %}-{% endif %}</span><span>Total: {{ total }}</span></div>
-{% if unknown %}<p class="small text-body-secondary mt-2">Registration type not specified: {{ unknown }}</p>{% endif %}</div>
+<div class="fg-participants-heading"><h1>{{ roster_title }} - {{ meeting.display_title }}</h1>
+<div class="fg-participants-totals" aria-label="{{ roster_title }} statistics">{% if show_attendance %}<span>Onsite: {% if attendance_known %}{{ onsite }}{% else %}-{% endif %}</span><span>Online: {% if attendance_known %}{{ online }}{% else %}-{% endif %}</span>{% endif %}<span>Total: {{ total }}</span></div>
+{% if unknown and show_attendance %}<p class="small text-body-secondary mt-2">Participation type not specified: {{ unknown }}</p>{% endif %}</div>
 </header>
-{% if perms.fgtida.add_meetingparticipant %}<p><a href="{% url 'admin:fgtida_meetingparticipant_add' %}?meeting={{ meeting.pk }}">Add participant</a></p>{% endif %}
-{% if query or selected_attendance %}<p>{{ filtered_count }} matching participant{{ filtered_count|pluralize }} · <a href="{% url 'fgtida:participants' meeting.number %}">Show all participants</a></p>{% endif %}
-<div class="table-responsive"><table class="table table-striped align-middle fg-participants-table"><thead><tr>{% for key, label, url, direction in sort_links %}<th scope="col" aria-sort="{{ direction }}"><a href="{{ url }}">{{ label }}<span class="fg-participants-sort" aria-hidden="true">{% if direction == 'ascending' %}▴{% elif direction == 'descending' %}▾{% else %}▴▾{% endif %}</span></a></th>{% endfor %}</tr></thead><tbody>{% for participant in participants %}<tr>{% if participant.first_name or participant.last_name %}<td>{{ participant.first_name }}</td><td>{{ participant.last_name }}</td>{% else %}<td colspan="2">{{ participant.display_name }}</td>{% endif %}<td>{{ participant.affiliation }}</td><td>{{ participant.country }}</td><td>{{ participant.get_attendance_display }}</td></tr>{% empty %}<tr><td colspan="5">{% if total %}No participants match this view.{% else %}No participants have been published for this meeting.{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+{% if perms.fgtida.add_meetingparticipant %}<p><a href="{% url 'admin:fgtida_meetingparticipant_add' %}?meeting={{ meeting.pk }}&amp;list_type={{ list_type }}">Add {% if list_type == 'attended' %}participant{% else %}registration{% endif %}</a></p>{% endif %}
+{% if query or selected_attendance %}<p>{{ filtered_count }} matching participant{{ filtered_count|pluralize }} · <a href="{% url roster_url_name meeting.number %}">Show all participants</a></p>{% endif %}
+<div class="table-responsive"><table class="table table-striped align-middle fg-participants-table"><thead><tr>{% for key, label, url, direction in sort_links %}<th scope="col" aria-sort="{{ direction }}"><a href="{{ url }}">{{ label }}<span class="fg-participants-sort" aria-hidden="true">{% if direction == 'ascending' %}▴{% elif direction == 'descending' %}▾{% else %}▴▾{% endif %}</span></a></th>{% endfor %}</tr></thead><tbody>{% for participant in participants %}<tr>{% if participant.first_name or participant.last_name %}<td>{{ participant.last_name }}</td><td>{{ participant.first_name }}</td>{% else %}<td colspan="2">{{ participant.display_name }}</td>{% endif %}<td>{{ participant.affiliation }}</td><td>{{ participant.country }}</td>{% if show_attendance %}<td>{{ participant.get_attendance_display }}</td>{% endif %}</tr>{% empty %}<tr><td colspan="{{ column_count }}">{% if total %}No participants match this view.{% else %}No participants have been published for this meeting.{% endif %}</td></tr>{% endfor %}</tbody></table></div>
 </section>
 {% endblock %}

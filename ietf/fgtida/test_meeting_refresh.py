@@ -128,7 +128,7 @@ class MeetingRefreshTests(TestCase):
         self.client.logout()
         page = self.client.get(f'/meeting/{meeting.number}/participants/')
         self.assertEqual((page.context['onsite'], page.context['online'], page.context['total']), (1, 1, 2))
-        self.assertContains(page, '<td>Example</td><td>Known</td>', html=True)
+        self.assertContains(page, '<td>Known</td><td>Example</td>', html=True)
         self.assertNotContains(page, 'Earlier Registration')
         self.assertEqual(self.client.get(f'/meeting/{meeting.number}/participants/?sort=-last').context['participants'][0].last_name, 'Person')
         self.assertEqual(self.client.get(f'/meeting/{meeting.number}/participants/?attendance=online').context['filtered_count'], 1)
@@ -144,6 +144,70 @@ class MeetingRefreshTests(TestCase):
         self.assertEqual(meeting.tida_participants.count(), 2)
         self.assertEqual(meeting.tida_participants.get(first_name='Alex').attendance, 'remote')
         self.assertEqual(meeting.tida_participants.get(first_name='Jordan').attendance, 'onsite')
+
+    def test_attendance_and_registration_imports_and_public_lists_are_independent(self):
+        meeting = self.meeting()
+        registered = MeetingParticipant.objects.create(meeting=meeting, first_name='Alice', last_name='Able',
+            affiliation='Lab', country='France', list_type='registered', published=True)
+        old_attendee = MeetingParticipant.objects.create(meeting=meeting, first_name='Old', last_name='Attendee',
+            list_type='attended', published=True)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'attendance.csv'
+            path.write_text('Last name,First name,Organization,Country,Participation\n'
+                'Able,Alice,Lab,France,Online\nZulu,Bob,Lab,France,Onsite\n', encoding='utf-8')
+            options = dict(meeting=meeting.number, csv_path=str(path), list_type='attended',
+                publish=True, replace_public=True, stdout=StringIO())
+            call_command('import_fgtida_participants', **options)
+            old_attendee.refresh_from_db()
+            self.assertTrue(old_attendee.published)
+            for _ in range(2):
+                call_command('import_fgtida_participants', apply=True, **options)
+        registered.refresh_from_db()
+        old_attendee.refresh_from_db()
+        self.assertTrue(registered.published)
+        self.assertEqual(registered.attendance, '')
+        self.assertFalse(old_attendee.published)
+        self.assertEqual(meeting.tida_participants.filter(list_type='attended', published=True).count(), 2)
+        self.assertEqual(meeting.tida_participants.filter(first_name='Alice').count(), 2)
+        self.client.logout()
+        page = self.client.get(f'/meeting/{meeting.number}/participants/')
+        self.assertEqual((page.context['list_type'],page.context['total'],page.context['online']), ('attended',2,1))
+        self.assertEqual([x[0] for x in page.context['sort_links']], ['last','first','organization','country','type'])
+        self.assertContains(page, '<td>Able</td><td>Alice</td>', html=True)
+        registrations = self.client.get(f'/meeting/{meeting.number}/registrations/')
+        self.assertEqual(registrations.context['total'], 1)
+        self.assertEqual([x[0] for x in registrations.context['sort_links']], ['last','first','organization','country'])
+        self.assertContains(registrations, 'Registered Participants')
+        self.assertNotContains(registrations, '<td>Bob</td>', html=True)
+        self.assertNotContains(registrations, 'Onsite:')
+        self.assertEqual(self.client.post(f'/meeting/{meeting.number}/registrations/').status_code,405)
+        other = Meeting.objects.create(number='other-registration-meeting',type_id='tida',date=date(2027,1,26),days=1)
+        self.assertRedirects(self.client.get(f'/meeting/{meeting.number}/registrations/',{'meeting':other.number}),
+            f'/meeting/{other.number}/registrations/')
+
+    def test_unpublished_attendance_does_not_fall_back_to_registration_names(self):
+        meeting = self.meeting()
+        MeetingParticipant.objects.create(meeting=meeting,first_name='Registered',last_name='Only',published=True)
+        MeetingParticipant.objects.create(meeting=meeting,first_name='Private',last_name='Attendee',list_type='attended')
+        self.client.logout()
+        response = self.client.get(f'/meeting/{meeting.number}/participants/')
+        self.assertEqual(response.context['total'],0)
+        self.assertEqual(response.context['list_type'],'attended')
+        self.assertNotContains(response,'<td>Registered</td>',html=True)
+        self.assertNotContains(response,'<td>Private</td>',html=True)
+
+    def test_attendance_csv_accepts_workbook_mode_labels_and_reports_exact_duplicates(self):
+        from .management.commands.import_fgtida_participants import public_rows
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'attendance-v2.csv'
+            path.write_text('Last Name,First Name,Organization,Country,Attendance\n'
+                'Example,Alice,Lab,France,In-person\n'
+                'Other,Bob,Institute,Germany,Remote\n'
+                'Other,Bob,Institute,Germany,Remote\n', encoding='utf-8')
+            rows,duplicates = public_rows(path)
+        self.assertEqual(len(rows),2)
+        self.assertEqual(duplicates,1)
+        self.assertEqual([row['attendance'] for row in rows],['onsite','remote'])
 
     def test_participant_import_rejects_conflicting_attendance_and_empty_replace_roster(self):
         from django.core.management.base import CommandError

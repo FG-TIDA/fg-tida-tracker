@@ -659,6 +659,9 @@ class MeetingSubmissionWindow(models.Model):
 
 class MeetingParticipant(models.Model):
     meeting = models.ForeignKey('meeting.Meeting', on_delete=models.CASCADE, related_name='tida_participants')
+    list_type = models.CharField(max_length=10, default='registered', choices=[
+        ('registered', 'Registered'), ('attended', 'Attended')],
+        help_text='Keep meeting registration separate from confirmed participation.')
     full_name = models.CharField(max_length=511, blank=True, help_text='Use the supplied full name without guessing its given/family-name order.')
     first_name = models.CharField(max_length=255, blank=True)
     last_name = models.CharField(max_length=255, blank=True)

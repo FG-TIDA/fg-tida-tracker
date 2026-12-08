@@ -57,9 +57,9 @@ def home(request):
         'latest_liaisons': public_listings().order_by('-statement_date', '-pk')[:3]})
 
 
-def participants(request, num):
+def participants(request, num, list_type=None):
     from .participants import participant_list
-    return participant_list(request, num)
+    return participant_list(request, num, list_type=list_type)
 
 
 def database_access(request):

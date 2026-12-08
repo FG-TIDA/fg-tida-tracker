@@ -62,9 +62,13 @@ class WindowAdmin(admin.ModelAdmin):
 
 
 class ParticipantAdmin(admin.ModelAdmin):
-    list_display = ['display_name', 'affiliation', 'country', 'meeting', 'attendance', 'published']
-    list_filter = ['meeting', 'attendance', 'published']
+    list_display = ['display_last_name', 'first_name', 'affiliation', 'country', 'meeting', 'list_type', 'attendance', 'published']
+    list_filter = ['meeting', 'list_type', 'attendance', 'published']
     search_fields = ['full_name', 'first_name', 'last_name', 'affiliation', 'country']
+
+    @admin.display(description='Last name', ordering='last_name')
+    def display_last_name(self, obj):
+        return obj.last_name or obj.full_name
 
     @admin.display(description='Full Name', ordering='full_name')
     def display_name(self, obj):

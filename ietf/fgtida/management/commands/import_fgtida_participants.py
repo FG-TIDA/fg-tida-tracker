@@ -34,7 +34,7 @@ def public_rows(path):
         first, last = columns.get('first name'), columns.get('last name')
         organizations = columns.get('organization') or columns.get('organitzation') or columns.get('organisation')
         countries = columns.get('country') or columns.get('country territory')
-        registration = columns.get('reg type') or columns.get('registration type') or columns.get('attendance')
+        registration = columns.get('reg type') or columns.get('registration type') or columns.get('attendance') or columns.get('participation')
         if not (organizations and countries and (names or (first and last))):
             raise CommandError('CSV requires First name and Last name (or Full Name), Organization and Country columns.')
         rows, duplicates, seen = [], 0, {}
@@ -55,7 +55,7 @@ def public_rows(path):
             if not display_name or any(len(values[field]) > maximum for field, maximum in limits.items()):
                 raise CommandError(f'Invalid or overlong public field in CSV row {number}. No rows imported.')
             kind = normalized(row.get(registration)).casefold()
-            attendance = {'': '', 'onsite': 'onsite', 'on site': 'onsite', 'in person': 'onsite',
+            attendance = {'': '', 'onsite': 'onsite', 'on site': 'onsite', 'in person': 'onsite', 'in-person': 'onsite',
                           'online': 'remote', 'remote': 'remote'}.get(kind)
             if attendance is None:
                 raise CommandError(f'Invalid registration type in CSV row {number}. Use Onsite or Online, or leave blank.')
@@ -80,6 +80,8 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument('--meeting', required=True)
         parser.add_argument('--csv', required=True, dest='csv_path')
+        parser.add_argument('--list-type', choices=['registered', 'attended'], default='registered',
+            help='Import registrations or confirmed attendance independently. Defaults to registered for older commands.')
         parser.add_argument('--apply', action='store_true')
         parser.add_argument('--publish', action='store_true', help='Publish the authorized names, organization, country and registration type.')
         parser.add_argument('--replace-public', action='store_true',
@@ -101,7 +103,8 @@ class Command(BaseCommand):
         except core.meetings().model.DoesNotExist:
             raise CommandError('Select an existing FG-TIDA meeting.') from None
         current = defaultdict(list)
-        for record in MeetingParticipant.objects.filter(meeting=meeting):
+        list_type = options['list_type']
+        for record in MeetingParticipant.objects.filter(meeting=meeting, list_type=list_type):
             key = identity(record.display_name, record.affiliation, record.country)
             current[key].append(record)
         created = matched = published = updated = 0
@@ -145,13 +148,13 @@ class Command(BaseCommand):
             else:
                 created += 1
                 if options['apply']:
-                    record = MeetingParticipant.objects.create(meeting=meeting, **values, published=options['publish'])
+                    record = MeetingParticipant.objects.create(meeting=meeting, list_type=list_type, **values, published=options['publish'])
                     retained_ids.add(record.pk)
-        removed = MeetingParticipant.objects.filter(meeting=meeting, published=True).exclude(pk__in=retained_ids)
+        removed = MeetingParticipant.objects.filter(meeting=meeting, list_type=list_type, published=True).exclude(pk__in=retained_ids)
         unpublished = removed.count() if options['replace_public'] else 0
         if options['apply'] and options['replace_public']:
             removed.update(published=False)
-        self.stdout.write(f'{"Applied" if options["apply"] else "Plan only"}: {len(rows)} distinct participants; '
+        self.stdout.write(f'{"Applied" if options["apply"] else "Plan only"} ({list_type}): {len(rows)} distinct participants; '
             f'{duplicates} duplicate CSV rows skipped; {created} new; {matched} already present; '
             f'{updated} existing records updated; {published} existing records newly published; '
             f'{unpublished} older records {"unpublished" if options["apply"] else "would be unpublished"}. '
