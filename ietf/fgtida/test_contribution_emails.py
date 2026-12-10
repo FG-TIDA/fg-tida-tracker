@@ -213,6 +213,27 @@ class ParisOutputsTests(TestCase):
         self.assertTrue(DocumentFormat.objects.filter(document=report, kind='pdf').exists())
 
 
+    def test_bundled_files_match_their_checksums(self):
+        # Fails in a fresh checkout if Git changes the bytes (for example the
+        # line endings of the Markdown files): see .gitattributes.
+        from .management.commands.publish_paris_outputs import OUTPUTS, read
+        for item in OUTPUTS:
+            read(item['file'], item['sha256'])
+            if item.get('pdf'):
+                read(item['pdf'], item['pdf_sha256'])
+
+    def test_a_file_with_a_wrong_checksum_does_not_block_the_others(self):
+        from unittest.mock import patch
+        from django.core.management.base import CommandError
+        from ietf.doc.models import Document
+        from .management.commands import publish_paris_outputs as command
+        outputs = [dict(item) for item in command.OUTPUTS]
+        outputs[2]['sha256'] = '0' * 64  # the report
+        with patch.object(command, 'OUTPUTS', outputs), self.assertRaises(CommandError):
+            self.run_command(apply=True)
+        published = set(Document.objects.filter(name__in=[item['name'] for item in outputs]).values_list('name', flat=True))
+        self.assertEqual(published, {'fg-tida-o-001', 'fg-tida-o-002', 'fg-tida-paris-2026-executive-summary-draft'})
+
     def test_materials_page_lists_the_outputs(self):
         self.run_command(apply=True)
         page = self.client.get(f'/meeting/{self.meeting.number}/materials/')

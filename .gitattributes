@@ -278,3 +278,5 @@ dist/*            binary
 *.h     text diff=cpp
 *.h++   text diff=cpp
 *.hh    text diff=cpp
+# Published meeting outputs are pinned by SHA-256: keep their bytes exactly (no line-ending changes).
+ietf/fgtida/paris_outputs/** -text
