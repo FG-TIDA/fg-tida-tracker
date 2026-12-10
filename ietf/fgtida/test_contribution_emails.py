@@ -106,7 +106,8 @@ class ContributionReportTests(TestCase):
         self.assertIn('jane.contact@corp.org', text)
         self.assertNotIn('Clean\n', text)
         self.assertNotIn('clean.author@corp.org', text)
-        self.assertIn('email.author@corp.org; jane.contact@corp.org; legacy.author@corp.org', text)
+        self.assertIn('do not follow the template (paste into an e-mail):\nlegacy.author@corp.org\n', text)
+        self.assertIn('contain e-mail addresses (paste into an e-mail):\nemail.author@corp.org; jane.contact@corp.org\n', text)
 
 
 @override_settings(FGTIDA_REQUIRE_ADMIN_MFA=False, FGTIDA_UPLOAD_SCAN_REQUIRED=False)
@@ -154,9 +155,177 @@ class ParisOutputsTests(TestCase):
         self.assertEqual(self.run_command(apply=True).count('already published'), 4)
         self.assertEqual(Document.objects.filter(name__in=names).count(), 4)
 
+    def test_co_chairs_are_the_authors_and_versions_follow_the_files(self):
+        from ietf.doc.models import Document
+        from .versioning import public_version
+        self.run_command(apply=True)
+        for name, version in [('fg-tida-paris-2026-meeting-report-draft', '0.15'),
+                              ('fg-tida-paris-2026-executive-summary-draft', '0.7')]:
+            document = Document.objects.get(name=name)
+            self.assertEqual(public_version(document), version)
+            self.assertEqual(document.tida_attribution.authors, 'Debora Comparin\nAmir Banifatemi')
+            self.assertEqual(document.tida_attribution.affiliations, 'Thales\nCognizant')
+        # Documents published before this rule get their authors corrected on the next run.
+        attribution = Document.objects.get(name='fg-tida-o-001').tida_attribution
+        attribution.authors = 'FG-TIDA'
+        attribution.save()
+        self.assertIn('authors set to the Co-Chairs', self.run_command(apply=True))
+        attribution.refresh_from_db()
+        self.assertEqual(attribution.authors, 'Debora Comparin\nAmir Banifatemi')
+
+    def test_github_synced_copies_are_hidden_and_no_longer_synchronized(self):
+        from ietf.doc.models import Document
+        from ietf.meeting.models import SessionPresentation
+        from .models import GitHubAccount, GitHubRepository, GitHubSource
+        repository = GitHubRepository.objects.create(account=GitHubAccount.objects.create(organization='FG-TIDA'),
+                                                     name='meetings', group=self.root, mode='files')
+        copy = Document.objects.create(name='fg-tida-fg-tidameetings-report-pdf', title='FG-TIDA-Paris-1st-meeting-report-draft-v0.15',
+                                       type_id='slides', group=self.root)
+        SessionPresentation.objects.create(session=self.session, document=copy)
+        report = GitHubSource.objects.create(repository=repository, document=copy,
+            source_key='file:2026-11-30-first-focus-group-meeting/FG-TIDA-Paris-1st-meeting-report-draft-v0.15.pdf')
+        other = GitHubSource.objects.create(repository=repository, source_key='file:2026-11-30-first-focus-group-meeting/agenda.html')
+        self.assertIn('1 GitHub-synced copy hidden', self.run_command(apply=True))
+        report.refresh_from_db()
+        other.refresh_from_db()
+        self.assertEqual((report.sync_mode, other.sync_mode), ('excluded', 'automatic'))
+        self.assertTrue(copy.tags.filter(slug='tida-uncatalogued').exists())
+        self.assertNotIn('fg-tida-fg-tidameetings-report-pdf', self.client.get(f'/meeting/{self.meeting.number}/materials/').content.decode())
+        self.assertNotIn('copy hidden', self.run_command(apply=True))
+
     def test_materials_page_lists_the_outputs(self):
         self.run_command(apply=True)
         page = self.client.get(f'/meeting/{self.meeting.number}/materials/')
         self.assertContains(page, 'DRAFT report of the first meeting of FG-TIDA')
         self.assertContains(page, 'FG-TIDA-O-002')
         self.assertContains(page, 'Executive summary')
+
+
+CONTRIBUTION_150 = '''Multi-Hop Delegation
+====================
+
+Abstract
+--------
+
+Multi-hop cases.
+
+History
+-------
+
+Version: 0.0
+
+Authors
+-------
+
+Xinghua Zhao
+
+Keywords
+--------
+
+delegation conformance
+
+Foreword
+--------
+
+Contributor input not adopted.
+
+Proposal
+--------
+
+Adopt cases.
+'''
+
+
+def template_layout(affiliation='Example Corp', focus_group='TIDA'):
+    """Front matter in the template's own layout: list-tables for History and Authors."""
+    return f'''Agent delegation evidence
+=========================
+
+Abstract
+--------
+
+This contribution proposes requirements for verifying multi-hop delegation chains between AI agents, defining the
+evidence that each hop narrows authority, how revocation propagates, and test cases covering cycles and unknown parents.
+
+History
+-------
+
+.. list-table::
+    :header-rows: 1
+    :widths: 10 26 18 14 32
+
+    * - Version
+      - Document
+      - Approval
+      - Focus Group
+      - Working Group
+    * - 0.0
+      - Agent delegation evidence
+      -
+      - {focus_group}
+      - Incubation
+
+Authors
+-------
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 40 30
+
+    * - Name
+      - Affiliation
+      - Contact
+    * - Jane Roe
+      - {affiliation}
+      -
+
+Keywords
+--------
+
+delegation, agents
+
+Foreword
+--------
+
+The Focus Group on Trust and Identity for humans and agentic AI (FG-TIDA) addresses trust management and
+interoperable digital identity infrastructure for humans and for agentic AI.
+
+Requirements
+------------
+
+Each hop must narrow the delegated authority.
+'''
+
+
+class StrictTemplateTests(SimpleTestCase):
+    def test_contribution_150_passed_the_lenient_rules_and_fails_the_strict_ones(self):
+        from .submission_template import problems, strict_problems
+        self.assertEqual(problems(CONTRIBUTION_150), [])
+        issues = '\n'.join(strict_problems(CONTRIBUTION_150))
+        self.assertIn('Abstract of at least 30 words', issues)
+        self.assertIn('Document, Focus Group, Working Group missing', issues)
+        self.assertIn('affiliation', issues)
+        self.assertIn('standard Foreword', issues)
+
+    def test_the_template_layout_passes_directly_and_after_word_conversion(self):
+        from .source_packages import convert_word
+        from .submission_template import check_archive, strict_problems
+        self.assertEqual(strict_problems(template_layout()), [])
+        word = subprocess.run(['pandoc', '-f', 'rst', '-t', 'docx'], input=template_layout().encode(),
+                              capture_output=True, check=True).stdout
+        archive, manifest = convert_word(word)
+        check_archive(archive, manifest, word=True, strict=True)
+        self.assertTrue(manifest['template_validation']['profile'].endswith('-strict'))
+
+    def test_missing_affiliation_and_wrong_focus_group_are_reported(self):
+        from .submission_template import strict_problems
+        self.assertTrue(any('affiliation of every author' in issue for issue in strict_problems(template_layout(affiliation=''))))
+        self.assertTrue(any('Focus Group is TIDA' in issue for issue in strict_problems(template_layout(focus_group='Other'))))
+
+    def test_contribution_report_uses_the_strict_rules(self):
+        from .management.commands.report_fgtida_contributions import template_issue
+        from .models import Contribution
+        archive = pack({'index.rst': CONTRIBUTION_150.encode()})
+        item = Contribution(title='Multi-Hop Delegation', filename='c.zip', content=archive, source_archive=archive,
+                            source_manifest={'entry_document': 'index.rst', 'method': 'rst'})
+        self.assertIn('Abstract of at least 30 words', template_issue(item))

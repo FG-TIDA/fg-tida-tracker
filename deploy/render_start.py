@@ -5,6 +5,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 
@@ -21,6 +22,19 @@ def prepare_data_directories(data):
         if not target.resolve().is_relative_to(root):
             raise RuntimeError('An application data directory points outside the persistent disk.')
         target.mkdir(mode=0o750, parents=True, exist_ok=True)
+
+
+def publish_outputs():
+    command = [sys.executable, 'ietf/manage.py', 'publish_paris_outputs', '--apply', '--skip-checks']
+    return subprocess.run(command).returncode == 0
+
+
+def retry_publish_outputs(attempts=30, delay=60):
+    for attempt in range(attempts):
+        time.sleep(delay)
+        if publish_outputs():
+            return
+    print('publish_paris_outputs kept failing; run it from the Render Shell to see why.', flush=True)
 
 
 def main():
@@ -63,10 +77,13 @@ def main():
                     time.sleep(0.1)
             else:
                 raise RuntimeError('Local cache did not become ready.')
-            # Publishes bundled meeting outputs once (it skips documents that
-            # already exist). It needs the /data disk, which the pre-deploy
-            # migration step cannot reach. A failure is logged, never fatal.
-            subprocess.run([sys.executable, 'ietf/manage.py', 'publish_paris_outputs', '--apply', '--skip-checks'])
+            # Publishes bundled meeting outputs (documents that already exist
+            # are skipped). It needs the /data disk, which the pre-deploy
+            # migration step cannot reach. Never fatal: if it fails (for
+            # example the file scanner is not reachable yet) it is retried in
+            # the background.
+            if not publish_outputs():
+                threading.Thread(target=retry_publish_outputs, daemon=True).start()
             check = [sys.executable, 'ietf/manage.py', 'check_fgtida_publication',
                      '--skip-checks', '--allow-pending-admin-mfa']
             if mode == 'staged':

@@ -19,6 +19,24 @@ documentation domains (`example.com`, `.example`, `.test`, `.invalid`) and
 image names such as `logo@2x.png`. The template's Authors "Contact" column
 can stay empty or give a GitHub username.
 
+## Stricter template rules for new contributions
+
+Added 10 December 2026. Besides the five front-matter headings in order and
+an X.Y version, a new contribution or revision must now have:
+
+- an **Abstract** of at least 30 words;
+- a **History** entry giving the Document, the Focus Group (TIDA) and the
+  Working Group, as in the template's table (fields such as
+  `Document: ...` are accepted too); Approval stays blank for a draft;
+- an affiliation for **every author** (template Authors table: Name,
+  Affiliation, Contact; Contact may stay empty);
+- the template's standard **Foreword**, which presents the Focus Group on
+  Trust and Identity for Humans and Agentic AI.
+
+Contributions already received are not changed. The report below applies the
+same rules, so it lists those that would now be refused. GitHub issue imports
+(themes, use cases) and template repairs keep the earlier, lenient rules.
+
 ## Report of contributions to correct
 
 Read-only. Lists contributions already received that do not follow the
@@ -40,9 +58,21 @@ creates the four documents, attaches them to the Paris meeting (Materials
 page) and lists the two liaison statements under Liaison Statements as
 outgoing, for information, dated 8 December 2026.
 
-The Render start script runs it with `--apply` before the publication check;
-it skips documents that already exist and a failure never stops the start.
-A redeploy is therefore enough. By hand:
+The Co-Chairs (Debora Comparin, Thales; Amir Banifatemi, Cognizant) are the
+authors. The report and summary carry their own versions (0.15 and 0.7).
+
+The Render start script runs it with `--apply` before the publication check.
+If it fails (for example the file scanner is not reachable yet) it is retried
+every minute in the background for 30 minutes; a failure never stops the
+start. Documents that already exist keep their files; only their authors are
+corrected. A redeploy is therefore enough.
+
+The GitHub sync also imports the report and summary from FG-TIDA/meetings, as
+separate "Slide" documents at version 0.0 without authors. Once the documents
+above exist, the command hides those copies (tag `tida-uncatalogued`) and sets
+their GitHub sources to "Excluded", so each output appears once.
+
+By hand:
 
 ```bash
 python ietf/manage.py publish_paris_outputs --skip-checks          # plan

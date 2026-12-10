@@ -12,9 +12,16 @@ Four meeting documents, all listed on the meeting's Materials page:
   source is the archived file, the PDF is offered next to it.
 
 The files live in ``ietf/fgtida/paris_outputs`` and are checked against their
-SHA-256. A document that already exists is left as it is, so the command is
-safe to run again; the Render start script runs it with ``--apply`` on every
-start (deploy/render_start.py), so a redeploy is enough to publish them.
+SHA-256. The Co-Chairs are recorded as authors. A document that already exists
+keeps its file; only its authors are corrected, so the command is safe to run
+again. The Render start script runs it with ``--apply`` on every start, and
+retries while the file scanner is not yet reachable (deploy/render_start.py),
+so a redeploy is enough to publish them.
+
+The GitHub sync imports every file of FG-TIDA/meetings as its own document
+(typed as a slide, version 0.0, no authors). Once the documents above exist,
+those copies of the report and summary are hidden and no longer synchronized,
+so each output appears once.
 """
 import hashlib
 from datetime import date
@@ -28,6 +35,8 @@ FOLDER = Path(__file__).resolve().parents[2] / 'paris_outputs'
 MEETING = 'tida-2026-11-30-first-focus-group-meeting'
 APPROVED = date(2026, 12, 8)
 CO_CHAIRS = ['Debora Comparin', 'Amir Banifatemi']
+CO_CHAIR_AFFILIATIONS = ['Thales', 'Cognizant']
+SYNCED_REPOSITORY = 'FG-TIDA/meetings'
 DRAFT_NOTE = ('Draft, approved for publication as a draft by the FG-TIDA management on 8 December 2026. '
               'FG-TIDA reserves the right to modify it until its second meeting in January 2027.')
 
@@ -121,6 +130,45 @@ def meeting_session(meeting):
             or sessions.order_by('pk').first())
 
 
+def credit_co_chairs(document):
+    """Record the Co-Chairs as authors (an editor override). Returns True if anything changed."""
+    from ietf.fgtida.models import DocumentAttribution
+    wanted = {'authors': '\n'.join(CO_CHAIRS), 'affiliations': '\n'.join(CO_CHAIR_AFFILIATIONS),
+              'contacts': '\n'.join(CO_CHAIRS)}
+    metadata, _ = DocumentAttribution.objects.get_or_create(document=document)
+    if all(getattr(metadata, field) == value for field, value in wanted.items()):
+        return False
+    for field, value in wanted.items():
+        setattr(metadata, field, value)
+    metadata.credit_provenance = {**(metadata.credit_provenance or {}),
+                                  'authors': {'mode': 'manual'}, 'affiliations': {'mode': 'manual'}}
+    metadata.save()
+    return True
+
+
+def hide_synced_copies(item, document):
+    """Hide and stop synchronizing the GitHub-imported copies of this output. Returns how many were hidden."""
+    from ietf.fgtida.models import GitHubSource
+    from ietf.name.models import DocTagName
+    names = [item['file']] + ([item['pdf']] if item.get('pdf') else [])
+    tag = DocTagName.objects.filter(slug='tida-uncatalogued').first()
+    hidden = 0
+    organization, repository = SYNCED_REPOSITORY.split('/')
+    sources = GitHubSource.objects.filter(repository__account__organization__iexact=organization,
+                                          repository__name__iexact=repository).select_related('document')
+    for source in sources:
+        if not source.source_key.endswith(tuple(names)):
+            continue
+        if source.sync_mode != 'excluded':
+            source.sync_mode = 'excluded'
+            source.save(update_fields=['sync_mode'])
+        copy = source.document
+        if copy and copy.pk != document.pk and tag and not copy.tags.filter(pk=tag.pk).exists():
+            copy.tags.add(tag)
+            hidden += 1
+    return hidden
+
+
 class Command(BaseCommand):
     help = 'Publish the Paris meeting outputs (2 liaison statements, draft report, draft executive summary). Safe to re-run.'
 
@@ -140,8 +188,15 @@ class Command(BaseCommand):
         for item in OUTPUTS:
             data = read(item['file'], item['sha256'])
             pdf = read(item['pdf'], item['pdf_sha256']) if item.get('pdf') else None
-            if Document.objects.filter(name=item['name']).exists():
-                self.stdout.write(f"  {item['name']}: already published; unchanged.")
+            existing = Document.objects.filter(name=item['name']).first()
+            if existing:
+                changed, hidden = False, 0
+                if options['apply']:
+                    with transaction.atomic():
+                        changed = credit_co_chairs(existing)
+                        hidden = hide_synced_copies(item, existing)
+                self.stdout.write(f"  {item['name']}: already published" + ('; authors set to the Co-Chairs' if changed else '')
+                                  + (f'; {hidden} GitHub-synced copy hidden' if hidden else '') + '.')
                 continue
             if not options['apply']:
                 self.stdout.write(f"  {item['name']}: would publish {item['file']}" + (f" and {item['pdf']}" if pdf else ''))
@@ -151,7 +206,10 @@ class Command(BaseCommand):
                     self.publish(item, data, pdf, meeting, session)
             except ValidationError as error:
                 raise CommandError(f"{item['name']}: not published - {error.messages[0]}") from None
-            self.stdout.write(self.style.SUCCESS(f"  {item['name']}: published."))
+            with transaction.atomic():
+                hidden = hide_synced_copies(item, Document.objects.get(name=item['name']))
+            self.stdout.write(self.style.SUCCESS(f"  {item['name']}: published"
+                                                 + (f'; {hidden} GitHub-synced copy hidden.' if hidden else '.')))
 
     def publish(self, item, data, pdf, meeting, session):
         from ietf.doc.models import Document, State
@@ -165,7 +223,7 @@ class Command(BaseCommand):
         state = State.objects.filter(type_id='tida', used=True).order_by('order').first()
         core.save_document(document, core.actor_for(), f"Published {item['type'].lower()} of the first FG-TIDA meeting (Paris).",
                            data=data, filename=item['file'], state=state, session=session, version=item['version'],
-                           source_metadata={'authors': ['FG-TIDA'], 'file_sha256': item['sha256'],
+                           source_metadata={'authors': CO_CHAIRS, 'file_sha256': item['sha256'],
                                             **({'liaison_reference': item['listing']['reference']} if 'listing' in item else {})})
         if pdf:
             DocumentFormat.objects.create(document=document, revision=document.rev, kind='pdf', filename=item['pdf'],
@@ -175,9 +233,8 @@ class Command(BaseCommand):
             public_type = liaison_type()  # The existing "Liaison Statement(s)" type, whatever its spelling.
         else:
             public_type = PublicDocumentType.objects.get_or_create(name=item['type'])[0]
-        DocumentAttribution.objects.update_or_create(document=document, defaults={
-            'public_type': public_type, 'authors': 'FG-TIDA', 'affiliations': 'ITU-T FG-TIDA',
-            'contacts': '\n'.join(CO_CHAIRS), 'credit_provenance': {'authors': {'mode': 'manual'}}})
+        DocumentAttribution.objects.update_or_create(document=document, defaults={'public_type': public_type})
+        credit_co_chairs(document)
         if 'listing' in item:
             DocumentListing.objects.create(document=document, direction='output', meeting=meeting,
                 source='ITU-T FG-TIDA', purpose='For information', posted_date=APPROVED, **item['listing'])
