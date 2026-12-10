@@ -103,7 +103,7 @@ OUTPUTS = [
 def read(filename, digest):
     data = (FOLDER / filename).read_bytes()
     if hashlib.sha256(data).hexdigest() != digest:
-        raise CommandError(f'{filename} does not match its reviewed checksum. Nothing published.')
+        raise CommandError(f'{filename} does not match its reviewed checksum (was the file changed, for example its line endings?).')
     return data
 
 
@@ -193,8 +193,13 @@ class Command(BaseCommand):
             raise CommandError('The Paris meeting has no session to attach its documents to. Nothing published.')
         failures = []
         for item in OUTPUTS:
-            data = read(item['file'], item['sha256'])
-            pdf = read(item['pdf'], item['pdf_sha256']) if item.get('pdf') else None
+            try:
+                data = read(item['file'], item['sha256'])
+                pdf = read(item['pdf'], item['pdf_sha256']) if item.get('pdf') else None
+            except CommandError as error:
+                failures.append(item['name'])
+                self.stderr.write(f"  {item['name']}: NOT published - {error}")
+                continue
             existing = Document.objects.filter(name=item['name']).first()
             if not options['apply']:
                 self.stdout.write(f"  {item['name']}: " + ('already published' if existing else f"would publish {item['file']}"
