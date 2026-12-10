@@ -35,8 +35,8 @@ MAILTO_TARGET = re.compile(r'(Target=)(["\'])mailto:([^"\']*)\2', re.IGNORECASE)
 MAX_DEPTH = 2
 
 
-def redact_text(text, allowed=None):
-    """Return (text, count) with personal addresses replaced."""
+def redact_text(text, allowed=None, found=None):
+    """Return (text, count) with personal addresses replaced; ``found`` collects them."""
     allowed = public_addresses() if allowed is None else allowed
     count = 0
 
@@ -47,6 +47,8 @@ def redact_text(text, allowed=None):
         if address in allowed:
             return match.group(0)
         count += 1
+        if found is not None:
+            found.add(address)
         return f'{match.group(1)}{match.group(2)}about:blank{match.group(2)}'
 
     def hide(match):
@@ -54,13 +56,15 @@ def redact_text(text, allowed=None):
         if match.group(0) in allowed:
             return match.group(0)
         count += 1
+        if found is not None:
+            found.add(match.group(0))
         return HIDDEN
 
     text = MAILTO_TARGET.sub(target, text)
     return EMAIL.sub(hide, text), count
 
 
-def _redact_member(data, name, allowed, depth):
+def _redact_member(data, name, allowed, depth, found=None):
     suffix = PurePosixPath(name).suffix.lower()
     if suffix in TEXT_SUFFIXES and b'@' in data:
         if data.startswith((b'\xff\xfe', b'\xfe\xff')):
@@ -71,14 +75,14 @@ def _redact_member(data, name, allowed, depth):
                 encoding = 'utf-8'
             except UnicodeDecodeError:
                 encoding = 'latin-1'  # Addresses are ASCII; other bytes are kept as they are.
-        redacted, count = redact_text(data.decode(encoding), allowed)
+        redacted, count = redact_text(data.decode(encoding), allowed, found)
         return (redacted.encode(encoding), count) if count else (data, 0)
     if suffix in PACKAGE_SUFFIXES and depth < MAX_DEPTH:
-        return _redact_package(data, allowed, depth + 1)
+        return _redact_package(data, allowed, depth + 1, found)
     return data, 0
 
 
-def _redact_package(data, allowed, depth):
+def _redact_package(data, allowed, depth, found=None):
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
@@ -88,7 +92,7 @@ def _redact_package(data, allowed, depth):
         for info in archive.infolist():
             content = b'' if info.is_dir() else archive.read(info)
             if not info.is_dir():
-                content, count = _redact_member(content, info.filename, allowed, depth)
+                content, count = _redact_member(content, info.filename, allowed, depth, found)
                 total += count
             members.append((info, content))
     if not total:
@@ -108,6 +112,13 @@ def redact_file(data, filename, allowed=None):
     """Return (bytes, count): the file with personal addresses hidden."""
     allowed = public_addresses() if allowed is None else allowed
     return _redact_member(data, filename or '', allowed, 0)
+
+
+def addresses_in(data, filename, allowed=None):
+    """Personal addresses a file contains, read the same way as for redaction."""
+    found = set()
+    _redact_member(data, filename or '', public_addresses() if allowed is None else allowed, 0, found)
+    return found
 
 
 def for_download(request, data, filename):

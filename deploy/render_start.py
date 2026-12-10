@@ -63,6 +63,10 @@ def main():
                     time.sleep(0.1)
             else:
                 raise RuntimeError('Local cache did not become ready.')
+            # Publishes bundled meeting outputs once (it skips documents that
+            # already exist). It needs the /data disk, which the pre-deploy
+            # migration step cannot reach. A failure is logged, never fatal.
+            subprocess.run([sys.executable, 'ietf/manage.py', 'publish_paris_outputs', '--apply', '--skip-checks'])
             check = [sys.executable, 'ietf/manage.py', 'check_fgtida_publication',
                      '--skip-checks', '--allow-pending-admin-mfa']
             if mode == 'staged':
