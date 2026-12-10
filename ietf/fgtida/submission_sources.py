@@ -40,7 +40,7 @@ def prepare_source(method, *, upload=None, repository='', commit='', folder='', 
     # corrected upload can fix both.
     issues = [email_problem((content, filename), (archive, 'source.zip'))]
     try:
-        check_archive(archive, manifest, word=method == 'word')
+        check_archive(archive, manifest, word=method == 'word', strict=True)
     except ValidationError as error:
         issues.extend(error.messages)
     issues = [issue for issue in issues if issue]

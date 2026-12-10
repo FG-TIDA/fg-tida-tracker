@@ -106,7 +106,8 @@ class ContributionReportTests(TestCase):
         self.assertIn('jane.contact@corp.org', text)
         self.assertNotIn('Clean\n', text)
         self.assertNotIn('clean.author@corp.org', text)
-        self.assertIn('email.author@corp.org; jane.contact@corp.org; legacy.author@corp.org', text)
+        self.assertIn('do not follow the template (paste into an e-mail):\nlegacy.author@corp.org\n', text)
+        self.assertIn('contain e-mail addresses (paste into an e-mail):\nemail.author@corp.org; jane.contact@corp.org\n', text)
 
 
 @override_settings(FGTIDA_REQUIRE_ADMIN_MFA=False, FGTIDA_UPLOAD_SCAN_REQUIRED=False)
@@ -198,3 +199,133 @@ class ParisOutputsTests(TestCase):
         self.assertContains(page, 'DRAFT report of the first meeting of FG-TIDA')
         self.assertContains(page, 'FG-TIDA-O-002')
         self.assertContains(page, 'Executive summary')
+
+
+CONTRIBUTION_150 = '''Multi-Hop Delegation
+====================
+
+Abstract
+--------
+
+Multi-hop cases.
+
+History
+-------
+
+Version: 0.0
+
+Authors
+-------
+
+Xinghua Zhao
+
+Keywords
+--------
+
+delegation conformance
+
+Foreword
+--------
+
+Contributor input not adopted.
+
+Proposal
+--------
+
+Adopt cases.
+'''
+
+
+def template_layout(affiliation='Example Corp', focus_group='TIDA'):
+    """Front matter in the template's own layout: list-tables for History and Authors."""
+    return f'''Agent delegation evidence
+=========================
+
+Abstract
+--------
+
+This contribution proposes requirements for verifying multi-hop delegation chains between AI agents, defining the
+evidence that each hop narrows authority, how revocation propagates, and test cases covering cycles and unknown parents.
+
+History
+-------
+
+.. list-table::
+    :header-rows: 1
+    :widths: 10 26 18 14 32
+
+    * - Version
+      - Document
+      - Approval
+      - Focus Group
+      - Working Group
+    * - 0.0
+      - Agent delegation evidence
+      -
+      - {focus_group}
+      - Incubation
+
+Authors
+-------
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 40 30
+
+    * - Name
+      - Affiliation
+      - Contact
+    * - Jane Roe
+      - {affiliation}
+      -
+
+Keywords
+--------
+
+delegation, agents
+
+Foreword
+--------
+
+The Focus Group on Trust and Identity for humans and agentic AI (FG-TIDA) addresses trust management and
+interoperable digital identity infrastructure for humans and for agentic AI.
+
+Requirements
+------------
+
+Each hop must narrow the delegated authority.
+'''
+
+
+class StrictTemplateTests(SimpleTestCase):
+    def test_contribution_150_passed_the_lenient_rules_and_fails_the_strict_ones(self):
+        from .submission_template import problems, strict_problems
+        self.assertEqual(problems(CONTRIBUTION_150), [])
+        issues = '\n'.join(strict_problems(CONTRIBUTION_150))
+        self.assertIn('Abstract of at least 30 words', issues)
+        self.assertIn('Document, Focus Group, Working Group missing', issues)
+        self.assertIn('affiliation', issues)
+        self.assertIn('standard Foreword', issues)
+
+    def test_the_template_layout_passes_directly_and_after_word_conversion(self):
+        from .source_packages import convert_word
+        from .submission_template import check_archive, strict_problems
+        self.assertEqual(strict_problems(template_layout()), [])
+        word = subprocess.run(['pandoc', '-f', 'rst', '-t', 'docx'], input=template_layout().encode(),
+                              capture_output=True, check=True).stdout
+        archive, manifest = convert_word(word)
+        check_archive(archive, manifest, word=True, strict=True)
+        self.assertTrue(manifest['template_validation']['profile'].endswith('-strict'))
+
+    def test_missing_affiliation_and_wrong_focus_group_are_reported(self):
+        from .submission_template import strict_problems
+        self.assertTrue(any('affiliation of every author' in issue for issue in strict_problems(template_layout(affiliation=''))))
+        self.assertTrue(any('Focus Group is TIDA' in issue for issue in strict_problems(template_layout(focus_group='Other'))))
+
+    def test_contribution_report_uses_the_strict_rules(self):
+        from .management.commands.report_fgtida_contributions import template_issue
+        from .models import Contribution
+        archive = pack({'index.rst': CONTRIBUTION_150.encode()})
+        item = Contribution(title='Multi-Hop Delegation', filename='c.zip', content=archive, source_archive=archive,
+                            source_manifest={'entry_document': 'index.rst', 'method': 'rst'})
+        self.assertIn('Abstract of at least 30 words', template_issue(item))

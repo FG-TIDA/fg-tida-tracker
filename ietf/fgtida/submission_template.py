@@ -73,6 +73,130 @@ def problems(text):
     return issues
 
 
+# Stricter rules for new contributions and revisions (strict=True). The
+# lenient rules above stay for GitHub issue packages and template repairs.
+ABSTRACT_MIN_WORDS = 30
+FOREWORD = re.compile(r'Focus\s+Group\s+on\s+Trust\s+and\s+Identity', re.I)
+FIELD = re.compile(r'^\s*(?:[-*]\s+)?(?:\*\*)?([A-Za-z][A-Za-z ()/]{1,30}?)(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.*?)\s*$')
+
+
+def _clean(cell):
+    return ' '.join(cell.replace('*', '').replace('`', '').split())
+
+
+def _list_tables(body):
+    """Rows of RST list-table directives (the template's own format)."""
+    tables, rows = [], None
+    for line in body.splitlines():
+        if re.match(r'^\s*\.\.\s+list-table::', line):
+            rows = []
+            tables.append(rows)
+        elif rows is not None:
+            row = re.match(r'^\s*\*\s+-\s?(.*)$', line)
+            cell = re.match(r'^\s+-\s?(.*)$', line)
+            if row:
+                rows.append([row[1]])
+            elif cell and rows:
+                rows[-1].append(cell[1])
+            elif line.strip() and not line.startswith((' ', '\t')):
+                rows = None
+    return tables
+
+
+def tables(body):
+    """Every table in a section as (headers, data rows), headers in lower case."""
+    from .source_versions import table_rows
+    found = []
+    for rows in [*_list_tables(body), *table_rows(body)]:
+        rows = [[_clean(cell) for cell in row] for row in rows]
+        rows = [row for row in rows if any(row) and not all(re.fullmatch(r':?-{2,}:?', cell) for cell in row if cell)]
+        if len(rows) >= 2:
+            found.append(([cell.casefold() for cell in rows[0]], rows[1:]))
+    return found
+
+
+def fields(body):
+    """``Name: value`` lines, keys in lower case."""
+    values = {}
+    for line in body.splitlines():
+        match = FIELD.match(line)
+        if match:
+            values.setdefault(match[1].strip().casefold(), []).append(match[2])
+    return values
+
+
+def _column(headers, *names):
+    return next((index for index, header in enumerate(headers) if header in names), None)
+
+
+def history_record(body):
+    """The latest History entry as a {field: value} dict, from a table or from fields."""
+    from decimal import Decimal
+    for headers, rows in tables(body):
+        version = _column(headers, 'version', 'document version')
+        if version is None:
+            continue
+        dated = [row for row in rows if version < len(row) and re.fullmatch(r'v?\d+\.\d+', row[version])]
+        if dated:
+            latest = max(dated, key=lambda row: Decimal(row[version].lstrip('vV')))
+            return {header: (latest[index] if index < len(latest) else '') for index, header in enumerate(headers)}
+    return {key: value[-1] for key, value in fields(body).items()}
+
+
+def author_problem(body):
+    """None if every author has an affiliation, otherwise the problem."""
+    for headers, rows in tables(body):
+        name = _column(headers, 'name', 'author', 'authors', 'author(s)', 'author name')
+        affiliation = _column(headers, 'affiliation', 'affiliations', 'affiliation(s)', 'organization', 'organisation')
+        if name is None:
+            continue
+        people = [row for row in rows if name < len(row) and row[name]]
+        if not people:
+            break
+        if affiliation is None or any(affiliation >= len(row) or not row[affiliation] for row in people):
+            return 'Give the affiliation of every author in the Authors table (Name, Affiliation, Contact).'
+        return None
+    values = fields(body)
+    names = [value for key in ('author', 'authors', 'author(s)', 'name') for value in values.get(key, []) if value]
+    affiliations = [value for key in ('affiliation', 'affiliations', 'affiliation(s)', 'organization', 'organisation')
+                    for value in values.get(key, []) if value]
+    if names and affiliations and len(affiliations) >= len(names):
+        return None
+    return ('List every author with an affiliation, using the template\'s Authors table (Name, Affiliation, Contact). '
+            'The Contact column can stay empty.')
+
+
+def strict_problems(text):
+    """The template rules for a new contribution: the lenient rules plus complete front matter."""
+    issues = problems(text)
+    _, blocks = sections(text)
+    abstract = blocks.get('Abstract', [''])[0]
+    words = re.findall(r'\w+', '\n'.join(line for line in abstract.splitlines() if not line.strip().startswith('..')))
+    if abstract and len(words) < ABSTRACT_MIN_WORDS:
+        issues.append(f'Write an Abstract of at least {ABSTRACT_MIN_WORDS} words summarizing the contribution '
+                      f'(it has {len(words)}).')
+    history = blocks.get('History', [''])[0]
+    if history:
+        record = history_record(history)
+        missing = [label for label, keys in (('Document', ('document', 'title', 'document title')),
+                                             ('Focus Group', ('focus group',)),
+                                             ('Working Group', ('working group', 'group', 'wg')))
+                   if not any(record.get(key, '').strip() for key in keys)]
+        if missing:
+            issues.append('Complete the History table as in the template (Version, Document, Approval, Focus Group, '
+                          'Working Group): ' + ', '.join(missing) + ' missing. Leave Approval blank for a draft.')
+        elif 'tida' not in ' '.join(record.get('focus group', '').split()).casefold():
+            issues.append('In History, the Focus Group is TIDA.')
+    authors = blocks.get('Authors', [''])[0]
+    if authors and (problem := author_problem(authors)):
+        issues.append(problem)
+    foreword = blocks.get('Foreword', [''])[0]
+    if foreword and not FOREWORD.search(foreword):
+        issues.append('Keep the template\'s standard Foreword, which presents the Focus Group on Trust and Identity '
+                      'for Humans and Agentic AI (FG-TIDA). Put your own introduction in the document body.')
+    return issues
+
+
 # Addresses that are not personal data: documentation domains (RFC 2606 /
 # RFC 6761) and image names such as logo@2x.png.
 EXAMPLE_DOMAIN = re.compile(r'(?:^|\.)(?:example(?:\.(?:com|net|org))?|test|invalid|localhost)$', re.I)
@@ -105,7 +229,7 @@ def email_problem(*files):
             f'GitHub username), headers, footers and links, then submit again. Found: {shown}.')
 
 
-def check_archive(archive, manifest, *, word=False):
+def check_archive(archive, manifest, *, word=False, strict=False):
     from .source_packages import unpack
     files = unpack(archive)
     # Validate the converted Word body, never its generated navigation wrapper.
@@ -120,11 +244,11 @@ def check_archive(archive, manifest, *, word=False):
             entry = 'chapters/01_contribution.rst'
     if entry not in files:
         raise ValidationError('The template entry document is missing.')
-    issues = problems(files[entry].decode('utf-8-sig'))
+    issues = (strict_problems if strict else problems)(files[entry].decode('utf-8-sig'))
     # Catch unedited examples in chapters and optional front matter as well.
     if any(EXAMPLE_TEXT.search(data.decode('utf-8-sig')) for name, data in files.items() if name.endswith('.rst')):
         issues.append('Replace example text and placeholders throughout the RST source, including optional sections and chapters.')
     if issues:
         raise ValidationError(['Follow the FG-TIDA specification template before submitting.'] + issues + [TEMPLATE_URL])
-    manifest['template_validation'] = {'profile': PROFILE, 'entry_document': entry}
+    manifest['template_validation'] = {'profile': PROFILE + ('-strict' if strict else ''), 'entry_document': entry}
     return manifest

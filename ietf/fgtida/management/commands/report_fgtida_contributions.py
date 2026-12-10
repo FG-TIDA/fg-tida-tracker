@@ -21,7 +21,8 @@ def template_issue(item):
     manifest = dict(item.source_manifest or {})
     manifest.setdefault('entry_document', item.entry_document or 'index.rst')
     try:
-        check_archive(bytes(item.source_archive), manifest, word=(manifest.get('method') or item.submission_method) == 'word')
+        check_archive(bytes(item.source_archive), manifest, word=(manifest.get('method') or item.submission_method) == 'word',
+                      strict=True)
     except ValidationError as error:
         messages = error.messages
         return messages[1] if len(messages) > 1 else messages[0]
@@ -72,9 +73,14 @@ class Command(BaseCommand):
                 out.write(f"  Template:  {row['template_problem']}\n")
             if row['emails_in_contribution']:
                 out.write(f"  E-mails in the contribution: {row['emails_in_contribution']}\n")
-        recipients = sorted({address for row in rows for address in (row['submitter_email'], row['contact_email']) if address},
-                            key=str.casefold)
-        out.write('\nAddresses to remind (paste into an e-mail):\n' + '; '.join(recipients) + '\n')
+        def recipients(problem):
+            return '; '.join(sorted({address for row in rows if row[problem]
+                                     for address in (row['submitter_email'], row['contact_email']) if address},
+                                    key=str.casefold)) or '(none)'
+        out.write('\nContributors whose contributions do not follow the template (paste into an e-mail):\n'
+                  + recipients('template_problem') + '\n')
+        out.write('\nContributors whose contributions contain e-mail addresses (paste into an e-mail):\n'
+                  + recipients('emails_in_contribution') + '\n')
         if options['csv'] and rows:
             with open(options['csv'], 'w', newline='', encoding='utf-8') as handle:
                 writer = csv.DictWriter(handle, fieldnames=fields)

@@ -19,10 +19,10 @@ def _row_versions(rows):
                 yield match[1]
 
 
-def _table_versions(text):
-    """Bounded, inert parsing of Pandoc grid/simple tables and pipe tables.
+def table_rows(text):
+    """Bounded, inert parsing of Pandoc grid/simple tables and pipe tables: yields each table's rows.
 
-    Never execute RST directives or build configuration to find a version.
+    Never execute RST directives or build configuration to read a table.
     """
     lines = text.splitlines()
     rows, pending, columns = [], [], []
@@ -34,7 +34,7 @@ def _table_versions(text):
             if len(next_columns) > 65:
                 continue
             if columns and columns != next_columns:
-                yield from _row_versions(rows)
+                yield rows
                 rows, pending = [], []
             if pending:
                 rows.append([' '.join(parts) for parts in zip(*pending)])
@@ -45,7 +45,7 @@ def _table_versions(text):
         else:
             if pending:
                 rows.append([' '.join(parts) for parts in zip(*pending)])
-            yield from _row_versions(rows)
+            yield rows
             rows, pending, columns = [], [], []
 
     # Markdown/pipe tables can put Version in a column other than the first.
@@ -54,7 +54,7 @@ def _table_versions(text):
         if line.strip().startswith('|') and line.strip().endswith('|'):
             rows.append(line.strip()[1:-1].split('|'))
         else:
-            yield from _row_versions(rows)
+            yield rows
             rows = []
 
     # RST simple tables use whitespace-aligned columns separated by '=' runs.
@@ -67,16 +67,21 @@ def _table_versions(text):
             if spans == next_spans and not header_separator:
                 header_separator = True
             elif spans == next_spans:
-                yield from _row_versions(rows)
+                yield rows
                 rows, spans, header_separator = [], [], False
             else:
-                yield from _row_versions(rows)
+                yield rows
                 rows, spans, header_separator = [], next_spans, False
         elif spans and line.strip():
             rows.append([line[left:right].strip() for left, right in spans])
         else:
-            yield from _row_versions(rows)
+            yield rows
             rows, spans, header_separator = [], [], False
+
+
+def _table_versions(text):
+    for rows in table_rows(text):
+        yield from _row_versions(rows)
 
 
 def _latest_version(values):

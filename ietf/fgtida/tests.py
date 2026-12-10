@@ -22,11 +22,13 @@ def template_source(body=b'Contribution'):
     """Completed front matter for submission integration fixtures."""
     text = body.decode() if isinstance(body, bytes) else body
     return ('A specification\n===============\n\n'
-        'Abstract\n--------\n\nA description of the proposed work.\n\n'
+        'Abstract\n--------\n\nA description of the proposed work. It sets out the problem, the requirements for trust '
+        'and identity of humans and agentic AI, the proposed approach and the expected deliverable for review by the Focus Group.\n\n'
         'History\n-------\n\nVersion: 0.0\nDocument: A specification\nApproval: Not approved\nFocus Group: TIDA\nWorking Group: Incubation\n\n'
         'Authors\n-------\n\nAuthor: Example Expert\nAffiliation: Example Institute\nContact: expert@example.test\n\n'
         'Keywords\n--------\n\nIdentity, trust\n\n'
-        'Foreword\n--------\n\nThis is an individual contribution to FG-TIDA.\n\n'
+        'Foreword\n--------\n\nThis is an individual contribution to FG-TIDA, the ITU-T Focus Group on Trust and Identity '
+        'for Humans and Agentic AI.\n\n'
         'Requirements\n------------\n\n' + text + '\n').encode()
 
 

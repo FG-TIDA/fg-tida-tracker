@@ -19,6 +19,24 @@ documentation domains (`example.com`, `.example`, `.test`, `.invalid`) and
 image names such as `logo@2x.png`. The template's Authors "Contact" column
 can stay empty or give a GitHub username.
 
+## Stricter template rules for new contributions
+
+Added 10 December 2026. Besides the five front-matter headings in order and
+an X.Y version, a new contribution or revision must now have:
+
+- an **Abstract** of at least 30 words;
+- a **History** entry giving the Document, the Focus Group (TIDA) and the
+  Working Group, as in the template's table (fields such as
+  `Document: ...` are accepted too); Approval stays blank for a draft;
+- an affiliation for **every author** (template Authors table: Name,
+  Affiliation, Contact; Contact may stay empty);
+- the template's standard **Foreword**, which presents the Focus Group on
+  Trust and Identity for Humans and Agentic AI.
+
+Contributions already received are not changed. The report below applies the
+same rules, so it lists those that would now be refused. GitHub issue imports
+(themes, use cases) and template repairs keep the earlier, lenient rules.
+
 ## Report of contributions to correct
 
 Read-only. Lists contributions already received that do not follow the
