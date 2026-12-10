@@ -121,6 +121,12 @@ def check_pdf(data, filename):
     validate_file(data, filename)
 
 
+def describe(error):
+    if isinstance(error, ValidationError):
+        return '; '.join(error.messages)
+    return f'{error.__class__.__name__}: {error}'
+
+
 def meeting_session(meeting):
     """The session holding the meeting-wide documents: the one with the agenda, else Session 1."""
     from ietf.meeting.models import Session
@@ -185,39 +191,61 @@ class Command(BaseCommand):
         session = meeting_session(meeting)
         if session is None:
             raise CommandError('The Paris meeting has no session to attach its documents to. Nothing published.')
+        failures = []
         for item in OUTPUTS:
             data = read(item['file'], item['sha256'])
             pdf = read(item['pdf'], item['pdf_sha256']) if item.get('pdf') else None
             existing = Document.objects.filter(name=item['name']).first()
-            if existing:
-                changed, hidden = False, 0
-                if options['apply']:
+            if not options['apply']:
+                self.stdout.write(f"  {item['name']}: " + ('already published' if existing else f"would publish {item['file']}"
+                                                         + (f" and {item['pdf']}" if pdf else '')))
+                continue
+            # Each output is published on its own: one failure never blocks the others.
+            try:
+                if existing:
                     with transaction.atomic():
                         changed = credit_co_chairs(existing)
-                        hidden = hide_synced_copies(item, existing)
-                self.stdout.write(f"  {item['name']}: already published" + ('; authors set to the Co-Chairs' if changed else '')
-                                  + (f'; {hidden} GitHub-synced copy hidden' if hidden else '') + '.')
+                    note = 'already published' + ('; authors set to the Co-Chairs' if changed else '')
+                else:
+                    with transaction.atomic():
+                        self.publish(item, data, meeting, session)
+                    existing = Document.objects.get(name=item['name'])
+                    note = 'published'
+            except Exception as error:
+                failures.append(item['name'])
+                self.stderr.write(f"  {item['name']}: NOT published - {describe(error)}")
                 continue
-            if not options['apply']:
-                self.stdout.write(f"  {item['name']}: would publish {item['file']}" + (f" and {item['pdf']}" if pdf else ''))
-                continue
-            try:
-                with transaction.atomic():
-                    self.publish(item, data, pdf, meeting, session)
-            except ValidationError as error:
-                raise CommandError(f"{item['name']}: not published - {error.messages[0]}") from None
+            if pdf:
+                try:
+                    if self.add_pdf(existing, item, pdf):
+                        note += '; PDF added'
+                except Exception as error:
+                    # The Markdown stays published; the PDF is retried on the next run.
+                    failures.append(item['pdf'])
+                    note += f'; PDF not added yet - {describe(error)}'
             with transaction.atomic():
-                hidden = hide_synced_copies(item, Document.objects.get(name=item['name']))
-            self.stdout.write(self.style.SUCCESS(f"  {item['name']}: published"
-                                                 + (f'; {hidden} GitHub-synced copy hidden.' if hidden else '.')))
+                hidden = hide_synced_copies(item, existing)
+            if hidden:
+                note += f'; {hidden} GitHub-synced copy hidden'
+            self.stdout.write(f"  {item['name']}: {note}.")
+        if failures:
+            raise CommandError('Not done yet (retried at the next run): ' + ', '.join(failures))
 
-    def publish(self, item, data, pdf, meeting, session):
+    def add_pdf(self, document, item, pdf):
+        """Offer the PDF next to the Markdown. Returns True if it was added now."""
+        from ietf.fgtida.models import DocumentFormat
+        if DocumentFormat.objects.filter(document=document, revision=document.rev, kind='pdf').exists():
+            return False
+        check_pdf(pdf, item['pdf'])
+        DocumentFormat.objects.create(document=document, revision=document.rev, kind='pdf', filename=item['pdf'],
+                                      content=pdf, sha256=item['pdf_sha256'])
+        return True
+
+    def publish(self, item, data, meeting, session):
         from ietf.doc.models import Document, State
         from ietf.doc.utils import save_document_in_history
         from ietf.fgtida import core
-        from ietf.fgtida.models import DocumentAttribution, DocumentFormat, DocumentListing, PublicDocumentType
-        if pdf:
-            check_pdf(pdf, item['pdf'])
+        from ietf.fgtida.models import DocumentAttribution, DocumentListing, PublicDocumentType
         document = Document(name=item['name'], title=item['title'], abstract=item['abstract'], type_id='tida',
                             group=core.groups().get(acronym='tida'))
         state = State.objects.filter(type_id='tida', used=True).order_by('order').first()
@@ -225,9 +253,6 @@ class Command(BaseCommand):
                            data=data, filename=item['file'], state=state, session=session, version=item['version'],
                            source_metadata={'authors': CO_CHAIRS, 'file_sha256': item['sha256'],
                                             **({'liaison_reference': item['listing']['reference']} if 'listing' in item else {})})
-        if pdf:
-            DocumentFormat.objects.create(document=document, revision=document.rev, kind='pdf', filename=item['pdf'],
-                                          content=pdf, sha256=item['pdf_sha256'])
         if 'listing' in item:
             from ietf.fgtida.management.commands.import_fgtida_liaisons import liaison_type
             public_type = liaison_type()  # The existing "Liaison Statement(s)" type, whatever its spelling.

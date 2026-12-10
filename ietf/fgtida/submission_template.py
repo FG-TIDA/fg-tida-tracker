@@ -77,7 +77,6 @@ def problems(text):
 # lenient rules above stay for GitHub issue packages and template repairs.
 ABSTRACT_MIN_WORDS = 30
 FOREWORD = re.compile(r'Focus\s+Group\s+on\s+Trust\s+and\s+Identity', re.I)
-FIELD = re.compile(r'^\s*(?:[-*]\s+)?(?:\*\*)?([A-Za-z][A-Za-z ()/]{1,30}?)(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.*?)\s*$')
 
 
 def _clean(cell):
@@ -115,13 +114,25 @@ def tables(body):
     return found
 
 
+FIELD_KEYS = re.compile(
+    r'(?<![\w-])(?:\*\*)?(author\(s\)|authors?|name|affiliation\(s\)|affiliations?|organi[sz]ation|contact|'
+    r'document version|version|document title|document|title|approval(?: date)?|focus group|working group|wg)'
+    r'(?:\*\*)?\s*:', re.I)
+
+
 def fields(body):
-    """``Name: value`` lines, keys in lower case."""
+    """``Name: value`` fields, keys in lower case.
+
+    Read per paragraph, not per line: a Word document converted to RST can put
+    "Author: ... Affiliation: ... Contact: ..." on one line or wrap a value.
+    """
     values = {}
-    for line in body.splitlines():
-        match = FIELD.match(line)
-        if match:
-            values.setdefault(match[1].strip().casefold(), []).append(match[2])
+    for paragraph in re.split(r'\n\s*\n', body):
+        text = ' '.join(paragraph.split())
+        matches = list(FIELD_KEYS.finditer(text))
+        for match, following in zip(matches, matches[1:] + [None]):
+            value = text[match.end():following.start() if following else len(text)]
+            values.setdefault(' '.join(match[1].split()).casefold(), []).append(value.replace('*', '').strip(' ,;|'))
     return values
 
 

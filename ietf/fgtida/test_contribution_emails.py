@@ -193,6 +193,26 @@ class ParisOutputsTests(TestCase):
         self.assertNotIn('fg-tida-fg-tidameetings-report-pdf', self.client.get(f'/meeting/{self.meeting.number}/materials/').content.decode())
         self.assertNotIn('copy hidden', self.run_command(apply=True))
 
+    def test_a_failing_pdf_check_still_publishes_the_markdown_and_retries_the_pdf(self):
+        from unittest.mock import patch
+        from django.core.management.base import CommandError
+        from ietf.doc.models import Document
+        from .models import DocumentFormat
+        with patch('ietf.fgtida.management.commands.publish_paris_outputs.check_pdf',
+                   side_effect=ValidationError('The file exceeds processing/archive limits.')):
+            with self.assertRaises(CommandError) as caught:
+                self.run_command(apply=True)
+        self.assertIn('FG-TIDA-Paris-1st-meeting-report-draft-v0.15.pdf', str(caught.exception))
+        names = ['fg-tida-o-001', 'fg-tida-o-002', 'fg-tida-paris-2026-meeting-report-draft',
+                 'fg-tida-paris-2026-executive-summary-draft']
+        self.assertEqual(Document.objects.filter(name__in=names).count(), 4)
+        report = Document.objects.get(name='fg-tida-paris-2026-meeting-report-draft')
+        self.assertFalse(DocumentFormat.objects.filter(document=report).exists())
+        self.assertEqual(report.tida_attribution.authors, 'Debora Comparin\nAmir Banifatemi')
+        self.assertIn('PDF added', self.run_command(apply=True))
+        self.assertTrue(DocumentFormat.objects.filter(document=report, kind='pdf').exists())
+
+
     def test_materials_page_lists_the_outputs(self):
         self.run_command(apply=True)
         page = self.client.get(f'/meeting/{self.meeting.number}/materials/')
@@ -329,3 +349,12 @@ class StrictTemplateTests(SimpleTestCase):
         item = Contribution(title='Multi-Hop Delegation', filename='c.zip', content=archive, source_archive=archive,
                             source_manifest={'entry_document': 'index.rst', 'method': 'rst'})
         self.assertIn('Abstract of at least 30 words', template_issue(item))
+
+
+class FieldReadingTests(SimpleTestCase):
+    def test_fields_on_one_wrapped_line_as_after_word_conversion(self):
+        from .submission_template import author_problem, fields
+        body = 'Author: Example Expert Affiliation: Example\nInstitute Contact: expert@example.test'
+        self.assertEqual(fields(body)['affiliation'], ['Example Institute'])
+        self.assertIsNone(author_problem(body))
+        self.assertIsNotNone(author_problem('Author: Example Expert Contact: GitHub @expert'))
