@@ -154,6 +154,44 @@ class ParisOutputsTests(TestCase):
         self.assertEqual(self.run_command(apply=True).count('already published'), 4)
         self.assertEqual(Document.objects.filter(name__in=names).count(), 4)
 
+    def test_co_chairs_are_the_authors_and_versions_follow_the_files(self):
+        from ietf.doc.models import Document
+        from .versioning import public_version
+        self.run_command(apply=True)
+        for name, version in [('fg-tida-paris-2026-meeting-report-draft', '0.15'),
+                              ('fg-tida-paris-2026-executive-summary-draft', '0.7')]:
+            document = Document.objects.get(name=name)
+            self.assertEqual(public_version(document), version)
+            self.assertEqual(document.tida_attribution.authors, 'Debora Comparin\nAmir Banifatemi')
+            self.assertEqual(document.tida_attribution.affiliations, 'Thales\nCognizant')
+        # Documents published before this rule get their authors corrected on the next run.
+        attribution = Document.objects.get(name='fg-tida-o-001').tida_attribution
+        attribution.authors = 'FG-TIDA'
+        attribution.save()
+        self.assertIn('authors set to the Co-Chairs', self.run_command(apply=True))
+        attribution.refresh_from_db()
+        self.assertEqual(attribution.authors, 'Debora Comparin\nAmir Banifatemi')
+
+    def test_github_synced_copies_are_hidden_and_no_longer_synchronized(self):
+        from ietf.doc.models import Document
+        from ietf.meeting.models import SessionPresentation
+        from .models import GitHubAccount, GitHubRepository, GitHubSource
+        repository = GitHubRepository.objects.create(account=GitHubAccount.objects.create(organization='FG-TIDA'),
+                                                     name='meetings', group=self.root, mode='files')
+        copy = Document.objects.create(name='fg-tida-fg-tidameetings-report-pdf', title='FG-TIDA-Paris-1st-meeting-report-draft-v0.15',
+                                       type_id='slides', group=self.root)
+        SessionPresentation.objects.create(session=self.session, document=copy)
+        report = GitHubSource.objects.create(repository=repository, document=copy,
+            source_key='file:2026-11-30-first-focus-group-meeting/FG-TIDA-Paris-1st-meeting-report-draft-v0.15.pdf')
+        other = GitHubSource.objects.create(repository=repository, source_key='file:2026-11-30-first-focus-group-meeting/agenda.html')
+        self.assertIn('1 GitHub-synced copy hidden', self.run_command(apply=True))
+        report.refresh_from_db()
+        other.refresh_from_db()
+        self.assertEqual((report.sync_mode, other.sync_mode), ('excluded', 'automatic'))
+        self.assertTrue(copy.tags.filter(slug='tida-uncatalogued').exists())
+        self.assertNotIn('fg-tida-fg-tidameetings-report-pdf', self.client.get(f'/meeting/{self.meeting.number}/materials/').content.decode())
+        self.assertNotIn('copy hidden', self.run_command(apply=True))
+
     def test_materials_page_lists_the_outputs(self):
         self.run_command(apply=True)
         page = self.client.get(f'/meeting/{self.meeting.number}/materials/')

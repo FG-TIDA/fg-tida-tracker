@@ -40,9 +40,21 @@ creates the four documents, attaches them to the Paris meeting (Materials
 page) and lists the two liaison statements under Liaison Statements as
 outgoing, for information, dated 8 December 2026.
 
-The Render start script runs it with `--apply` before the publication check;
-it skips documents that already exist and a failure never stops the start.
-A redeploy is therefore enough. By hand:
+The Co-Chairs (Debora Comparin, Thales; Amir Banifatemi, Cognizant) are the
+authors. The report and summary carry their own versions (0.15 and 0.7).
+
+The Render start script runs it with `--apply` before the publication check.
+If it fails (for example the file scanner is not reachable yet) it is retried
+every minute in the background for 30 minutes; a failure never stops the
+start. Documents that already exist keep their files; only their authors are
+corrected. A redeploy is therefore enough.
+
+The GitHub sync also imports the report and summary from FG-TIDA/meetings, as
+separate "Slide" documents at version 0.0 without authors. Once the documents
+above exist, the command hides those copies (tag `tida-uncatalogued`) and sets
+their GitHub sources to "Excluded", so each output appears once.
+
+By hand:
 
 ```bash
 python ietf/manage.py publish_paris_outputs --skip-checks          # plan

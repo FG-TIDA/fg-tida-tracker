@@ -5,7 +5,6 @@
 <p>{% if meeting.category %}<span class="badge text-bg-secondary">{{ meeting.category.name }}</span> {% endif %}{% meeting_status meeting %}</p>
 <p>{{ meeting.city }} · {{ meeting.date|date:"j F Y" }} - {{ meeting.end_date|date:"j F Y" }}</p>
 {% include 'fgtida/meeting_nav.html' %}
-{% if agenda_document %}<p>{% if agenda_download_ready %}<a class="btn btn-outline-primary" href="{% url 'fgtida:download' agenda_document.name agenda_document.rev %}"><i class="bi bi-file-earmark-word" aria-hidden="true"></i> Download agenda (Word)</a>{% else %}<span class="text-body-secondary">The Word agenda is awaiting security checks.</span>{% endif %} <a class="small ms-2" href="{% url 'fgtida:document' agenda_document.name %}">Agenda document and version history</a></p>{% endif %}
 {% if perms.meeting.change_meeting %}<p><a class="btn btn-outline-primary" href="{% url 'admin:meeting_meeting_change' meeting.pk %}">Edit meeting</a> <a class="btn btn-outline-primary" href="{% url 'admin:meeting_session_add' %}?meeting={{ meeting.pk }}">Add session</a> <a class="btn btn-outline-primary" href="{% url 'admin:meeting_timeslot_add' %}?meeting={{ meeting.pk }}">Add time slot</a></p>{% endif %}
 <div class="row g-4 fgtida-schedule"><div class="col-lg-10">
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4"><h2 class="display-6 mb-0">Schedule</h2>
