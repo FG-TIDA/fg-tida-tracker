@@ -35,7 +35,16 @@ def prepare_source(method, *, upload=None, repository='', commit='', folder='', 
             entry = 'index.rst'
     else:
         raise ValidationError('Choose an RST ZIP, Word document or GitHub source.')
-    from .submission_template import check_archive
-    check_archive(archive, manifest, word=method == 'word')
+    from .submission_template import check_archive, email_problem
+    # Report the e-mail rejection together with any template problems, so one
+    # corrected upload can fix both.
+    issues = [email_problem((content, filename), (archive, 'source.zip'))]
+    try:
+        check_archive(archive, manifest, word=method == 'word')
+    except ValidationError as error:
+        issues.extend(error.messages)
+    issues = [issue for issue in issues if issue]
+    if issues:
+        raise ValidationError(issues)
     manifest.update(original_sha256=hashlib.sha256(content).hexdigest(), method=method)
     return {'content': content, 'filename': filename, 'archive': archive, 'manifest': manifest, 'entry': entry}

@@ -5,7 +5,7 @@ Completeness is not technical approval, proof of authorship or malware safety.
 import re
 from django.core.exceptions import ValidationError
 
-TEMPLATE_URL = 'https://github.com/FG-TIDA/spec-template/blob/main/src/doc/index.rst'
+TEMPLATE_URL = 'https://fg-tida.github.io/spec-template/'
 PROFILE = 'spec-front-matter-2026-11-25'
 SECTIONS = ('Abstract', 'History', 'Authors', 'Keywords', 'Foreword')
 PLACEHOLDER = re.compile(
@@ -71,6 +71,38 @@ def problems(text):
     if positions != sorted(positions):
         issues.append('Use this front-matter order: ' + ', '.join(SECTIONS) + '.')
     return issues
+
+
+# Addresses that are not personal data: documentation domains (RFC 2606 /
+# RFC 6761) and image names such as logo@2x.png.
+EXAMPLE_DOMAIN = re.compile(r'(?:^|\.)(?:example(?:\.(?:com|net|org))?|test|invalid|localhost)$', re.I)
+FILE_NAME = re.compile(r'\.(?:png|jpe?g|gif|svg|webp|bmp|tiff?|pdf)$', re.I)
+
+
+def personal_addresses(*files):
+    """Personal e-mail addresses in the given (data, filename) pairs, sorted.
+
+    The Secretariat and mailing-list addresses shown on the site are allowed.
+    """
+    from .email_redaction import addresses_in
+    found = set()
+    for data, filename in files:
+        if data:
+            found |= addresses_in(bytes(data), filename)
+    return sorted({address for address in found
+                   if not EXAMPLE_DOMAIN.search(address.rsplit('@', 1)[-1]) and not FILE_NAME.search(address)},
+                  key=str.casefold)
+
+
+def email_problem(*files):
+    """The rejection message if a contribution contains a personal e-mail address (private data)."""
+    found = personal_addresses(*files)
+    if not found:
+        return None
+    shown = ', '.join(found[:10]) + (f' and {len(found) - 10} more' if len(found) > 10 else '')
+    return ('Error: the contribution contains e-mail addresses (private data) and cannot be accepted. '
+            'Remove every e-mail address, including in the Authors "Contact" column (leave it empty or give a '
+            f'GitHub username), headers, footers and links, then submit again. Found: {shown}.')
 
 
 def check_archive(archive, manifest, *, word=False):
