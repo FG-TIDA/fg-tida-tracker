@@ -1,12 +1,12 @@
 """Working group management for its chairs, co-chairs and editors.
 
 They may only, for their own working group: change contribution/document
-status along the defined workflow, link deliverables from GitHub for the
+status along the defined workflow, move contributions from "NWI for
+Incubation" into their working group, link deliverables from GitHub for the
 scheduled synchronization, and choose its participants among registered users.
 """
-import re
 import uuid
-from urllib.parse import urlsplit, unquote, urlencode
+from urllib.parse import urlencode
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -25,25 +25,12 @@ from .work_items import TRANSITIONS, state_of, transition
 
 STATE_TYPES = ('tida', 'charter')
 STATE_ORDER = ['submitted', 'draft', 'review', 'approved', 'published', 'rejected', 'withdrawn']
-DELIVERABLE_SUFFIXES = {'.md', '.rst', '.txt', '.docx', '.pdf', '.pptx', '.xml'}
 
 
 def parse_github_file(url):
     """Return (owner, repository, branch, path) for a public GitHub file link."""
-    parts = urlsplit((url or '').strip())
-    segments = [unquote(part) for part in parts.path.strip('/').split('/')]
-    if (parts.scheme != 'https' or parts.netloc.lower() != 'github.com' or parts.query or parts.fragment
-            or parts.username or parts.password or len(segments) < 5 or segments[2] != 'blob'):
-        raise ValidationError('Paste the GitHub link of the deliverable file, for example '
-                              'https://github.com/ORGANIZATION/REPOSITORY/blob/main/src/doc/index.rst')
-    owner, name, _, branch, *path = segments
-    path = '/'.join(path)
-    name_pattern = r'[A-Za-z0-9][A-Za-z0-9_.-]{0,99}'
-    if not (re.fullmatch(name_pattern, owner) and re.fullmatch(name_pattern, name) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,99}', branch)):
-        raise ValidationError('This GitHub link is not supported.')
-    if any(part in {'', '.', '..'} or part.startswith('.') for part in path.split('/')) or not any(path.lower().endswith(suffix) for suffix in DELIVERABLE_SUFFIXES):
-        raise ValidationError('Link a document file (Markdown, RST, text, Word, PDF, PowerPoint or XML).')
-    return owner, name.removesuffix('.git'), branch, path
+    from .tracked_sources import parse_github_link
+    return parse_github_link(url, allow_repository=False)
 
 
 def allowed_accounts(group):
@@ -119,6 +106,25 @@ def change_membership(group, user, *, add=None, remove=None):
     return f'{name} removed from the participants.'
 
 
+@transaction.atomic
+def move_from_incubation(group, contribution_pk, user):
+    """Allocate an incubated contribution to this working group, which then decides adoption."""
+    item = get_object_or_404(Contribution.objects.select_for_update(), pk=contribution_pk, group__acronym='incubation',
+                             status__in=['pending', 'accepted', 'catalogued'], duplicate_of__isnull=True)
+    if item.document_id and item.document.group.acronym != 'incubation':
+        raise ValidationError('This contribution has already been allocated to a working group.')
+    actor = core.actor_for(user)
+    item.group = group
+    item.save(update_fields=['group'])
+    document = item.document
+    if document and document.group.acronym == 'incubation':
+        document.group = group
+        core.save_document(document, actor, f'Moved from NWI for Incubation to {group.name}.')
+    GroupEvent.objects.create(group=group, by=actor, type='info_changed',
+                              desc=f'Contribution moved from NWI for Incubation: {item.title}.')
+    return item
+
+
 @login_required
 @require_http_methods(['GET', 'POST'])
 def manage(request, acronym):
@@ -137,6 +143,9 @@ def manage(request, acronym):
                 else:
                     contributions.reject(item.pk, request.user)
                 messages.success(request, f'“{item.title}” {"adopted" if action == "adopt" else "rejected"}.')
+            elif action == 'move':
+                item = move_from_incubation(group, request.POST.get('contribution'), request.user)
+                messages.success(request, f'“{item.title}” moved to this working group.')
             elif action == 'state':
                 document = change_state(group, request.POST.get('document'), request.POST.get('state'), request.user)
                 messages.success(request, f'Status of “{document.title}” updated.')
@@ -154,6 +163,9 @@ def manage(request, acronym):
         return redirect(request.get_full_path())
 
     pending = Contribution.objects.filter(group=group, status='pending', duplicate_of__isnull=True).order_by('created')
+    incubated = (Contribution.objects.filter(group__acronym='incubation', status__in=['pending', 'accepted', 'catalogued'], duplicate_of__isnull=True)
+                 .filter(Q(document__isnull=True) | Q(document__group__acronym='incubation'))
+                 .select_related('document').order_by('created'))
     query = request.GET.get('q', '').strip()[:200]
     documents = core.documents().filter(group=group, type_id__in=STATE_TYPES).order_by('-time')
     if query:
@@ -175,6 +187,6 @@ def manage(request, acronym):
             .filter(Q(name__icontains=people_query) | Q(email__address__icontains=people_query)).distinct().order_by('name')[:20])
     sources = GitHubRepository.objects.filter(group=group, category='deliverables').select_related('account').order_by('name')
     return render(request, 'fgtida/group_manage.html', {
-        'group': group, 'group_obj': group, 'section': 'manage', 'pending': pending, 'page': page, 'rows': rows,
+        'group': group, 'group_obj': group, 'section': 'manage', 'pending': pending, 'incubated': incubated, 'page': page, 'rows': rows,
         'query': query, 'queryargs': urlencode({'q': query, 'people': people_query}), 'members': members, 'candidates': candidates, 'people_query': people_query,
         'sources': sources, 'organizations': [account.organization for account in allowed_accounts(group)]})

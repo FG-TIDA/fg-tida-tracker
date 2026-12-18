@@ -17,7 +17,7 @@
 <ul class="list-unstyled mb-0 fgtida-wg-people">{% for role in leaders %}<li><span class="fgtida-wg-avatar" aria-hidden="true">{{ role.person.name|slice:":1" }}</span><span><a href="{% url 'fgtida:person' role.person.pk %}">{{ role.person.name }}</a><br><span class="small text-body-secondary">{{ role.name.name }}</span></span></li>{% empty %}<li class="text-body-secondary small">To be announced.</li>{% endfor %}</ul>
 {% if perms.group.add_role %}<p class="small mt-3 mb-0"><a href="{% url 'admin:group_role_add' %}?group={{ group.pk }}">Add a chair, editor or member</a></p>{% endif %}</section>
 <section class="fgtida-wg-card mb-3" aria-labelledby="wg-links"><h2 id="wg-links" class="h6 fgtida-wg-card-title">Links</h2><ul class="list-unstyled mb-0 fgtida-wg-links">
-{% if charter %}<li><i class="bi bi-file-earmark-text" aria-hidden="true"></i> <a href="{% url 'fgtida:document' charter.name %}">{{ charter.title }}</a></li>{% endif %}
+{% if charter %}<li><i class="bi bi-file-earmark-text" aria-hidden="true"></i> <a href="{% url 'fgtida:charter' group.acronym %}">Charter</a></li>{% endif %}
 {% if github_organization %}<li><i class="bi bi-github" aria-hidden="true"></i> <a href="https://github.com/{{ github_organization }}">github.com/{{ github_organization }}</a></li>{% endif %}
 {% if group.list_subscribe %}<li><i class="bi bi-envelope" aria-hidden="true"></i> <a href="{{ group.list_subscribe }}">Subscribe to the mailing list</a></li>{% elif group.list_email %}<li><i class="bi bi-envelope" aria-hidden="true"></i> {{ group.list_email }}</li>{% endif %}
 {% for resource in resources %}<li><i class="bi bi-link-45deg" aria-hidden="true"></i> <a href="{{ resource.url }}">{{ resource.name }}</a></li>{% endfor %}
@@ -27,7 +27,7 @@
 </aside></div>
 {% elif section == 'charter' %}<h2>Charter</h2>
 {% if security_pending %}<p role="status">The charter preview is awaiting security checks.</p>{% endif %}
-{% if charter %}<p><a href="{% url 'fgtida:document' charter.name %}">{{ charter.title }}</a></p><p>{% document_formats charter %}</p>{% if charter_is_rst %}{{ charter_text|rich_rst:charter.external_url }}{% else %}{{ charter_text|rich_text:charter.external_url }}{% endif %}{% else %}<p>No charter has been recorded for this working group yet.</p>{% endif %}
+{% if charter %}<p>{% document_formats charter %}</p>{% if charter_is_rst %}{{ charter_text|rich_rst:charter.external_url }}{% else %}{{ charter_text|rich_text:charter.external_url }}{% endif %}{% else %}<p>No charter has been recorded for this working group yet.</p>{% endif %}
 {% elif section == 'members' or section == 'photos' %}
 <h2>{% if section == 'photos' %}Member photos{% else %}Members and roles{% endif %}</h2>
 <form method="get" class="d-flex gap-2 my-3"><label for="member-query" class="visually-hidden">Find a member</label><input id="member-query" name="q" value="{{ query }}" type="search" placeholder="Find a member" class="form-control"><button type="submit" class="btn btn-primary">Search</button></form>

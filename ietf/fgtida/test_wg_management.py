@@ -96,3 +96,63 @@ class WorkingGroupPageTests(TestCase):
         self.assertNotContains(page, 'Charter decisions remain')
         for section in ['members', 'history', 'charter']:
             self.assertNotContains(self.client.get(f'/group/tidawg1/{section}/'), ' · Active')
+
+
+@override_settings(FGTIDA_REQUIRE_ADMIN_MFA=False, FGTIDA_MAIL_ENABLED=False)
+class IncubationAndSourcesTests(WorkingGroupManagementTests):
+    def contribution(self, group, document=None):
+        from .models import Contribution
+        return Contribution.objects.create(group=group, title='Incubated idea', filename='idea.md', content=b'Idea', document=document)
+
+    def test_chairs_move_incubated_contributions_into_their_group(self):
+        incubation = Group.objects.get(acronym='incubation')
+        doc = self.document('incubated-idea', incubation, 'submitted')
+        item = self.contribution(incubation, doc)
+        self.assertContains(self.client.get(self.url), 'Incubated idea')
+        self.client.post(self.url, {'action': 'move', 'contribution': item.pk})
+        item.refresh_from_db()
+        doc.refresh_from_db()
+        self.assertEqual((item.group, doc.group), (self.wg1, self.wg1))
+        self.assertEqual(item.status, 'pending')
+        self.assertEqual(self.client.post(self.url, {'action': 'move', 'contribution': item.pk}).status_code, 404)
+
+    def test_admin_follows_a_github_repository_for_a_contribution(self):
+        from .tracked_sources import track_document
+        from .models import GitHubSource
+        doc = self.document('adopted-item', self.wg1, 'draft')
+        source = track_document(doc, 'https://github.com/fg-tida-wg1/wg1-new-item', self.user)
+        self.assertEqual((source.document, source.sync_mode, source.source_key), (doc, 'automatic', 'file:src/doc/index.rst'))
+        self.assertEqual((source.repository.group, source.repository.mode), (self.wg1, 'files'))
+        doc.refresh_from_db()
+        self.assertEqual(doc.external_url, 'https://github.com/fg-tida-wg1/wg1-new-item/blob/main/src/doc/index.rst')
+        other = self.document('another-item', self.wg2, 'draft')
+        from django.core.exceptions import ValidationError
+        with self.assertRaises(ValidationError):
+            track_document(other, 'https://github.com/fg-tida-wg1/wg1-new-item', self.user)
+        replacement = track_document(doc, 'https://github.com/fg-tida-wg1/wg1-moved/blob/main/item.md', self.user)
+        self.assertEqual(GitHubSource.objects.get(pk=source.pk).sync_mode, 'manual')
+        self.assertEqual(replacement.sync_mode, 'automatic')
+
+
+@override_settings(FGTIDA_REQUIRE_ADMIN_MFA=False)
+class CharterTests(TestCase):
+    setUp = native_tests.NativeDatatrackerTests.setUp
+
+    def test_charter_tab_has_no_title_link_and_migration_fixes_title_and_authors(self):
+        from importlib import import_module
+        from django.apps import apps
+        from django.db import connection
+        from .models import DocumentAttribution
+        group = Group.objects.get(acronym='tidawg0')
+        WorkingGroupConfiguration.objects.update_or_create(group=group, defaults={'number': 0, 'topic_acronym': 'ucto'})
+        charter = Document(name='wg0-charter', title='FG-TIDA WG0: Use Cases and Terminology (UCT)', type_id='charter', group=group)
+        core.save_document(charter, core.actor_for(), 'Created.', data=b'# Charter', filename='charter.md',
+                           state=State.objects.get(type_id='charter', slug='draft'))
+        Group.objects.filter(pk=group.pk).update(charter=charter)
+        page = self.client.get(reverse('fgtida:charter', args=['tidawg0']))
+        self.assertNotContains(page, f'href="{reverse("fgtida:document", args=[charter.name])}">')
+        self.assertNotContains(page, 'Use Cases and Terminology (UCT)</a>')
+        import_module('ietf.fgtida.migrations.0063_charter_titles_and_authors').fix_charters(apps, connection.schema_editor())
+        charter.refresh_from_db()
+        self.assertEqual(charter.title, f'FG-TIDA WG0: {group.name} (UCTO)')
+        self.assertEqual(DocumentAttribution.objects.get(document=charter).authors, 'Trisha Chakraborty\nLisa Bechtold')
