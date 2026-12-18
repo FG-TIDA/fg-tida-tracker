@@ -388,11 +388,17 @@ def group(request, acronym, section='about'):
         description = re.sub(r' GitHub source: https://github\.com/[^\s]+?\.(?=\s|$)', '', description, count=1)
     context = {'group': group, 'group_obj': group, 'section': section,
         'roles': group.role_set.select_related('person', 'name').order_by('name__name', 'person__name'),
+        'leaders': sorted(group.role_set.exclude(name_id='member').select_related('person', 'name'),
+                          key=lambda role: (core.LEADER_ORDER.get(role.name_id, 9), role.person.name)),
         'documents': group_documents.exclude(pk=charter.pk if charter else None).select_related('type').order_by('-time')[:10],
         'charter': charter, 'group_description': description, 'github_organization': github_organization,
         'wg_number': configuration.number if configuration else None,
         'milestones': group.groupmilestone_set.exclude(state_id='deleted').prefetch_related('docs').order_by('due'),
         'resources': group.groupurl_set.all()}
+    if section == 'about':
+        context.update(document_count=group_documents.count(),
+            deliverable_count=group_documents.filter(tags__slug='tida-deliverables').distinct().count(),
+            member_count=Person.objects.filter(role__group=group).distinct().count())
     if section == 'charter' and charter:
         from .rendering import without_duplicate_title
         from .file_safety import safe_document_text

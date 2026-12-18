@@ -1,0 +1,98 @@
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from ietf.doc.models import Document, State
+from ietf.group.models import Group, Role
+from . import core
+from . import tests as native_tests
+from .models import GitHubAccount, GitHubJob, GitHubRepository, WorkingGroupConfiguration
+from .work_items import state_of
+
+
+@override_settings(FGTIDA_REQUIRE_ADMIN_MFA=False, FGTIDA_MAIL_ENABLED=False)
+class WorkingGroupManagementTests(TestCase):
+    setUp_native = native_tests.NativeDatatrackerTests.setUp
+
+    def setUp(self):
+        self.setUp_native()
+        self.wg1 = Group.objects.get(acronym='tidawg1')
+        self.wg2 = Group.objects.get(acronym='tidawg2')
+        self.org = GitHubAccount.objects.create(organization='fg-tida-wg1')
+        WorkingGroupConfiguration.objects.update_or_create(group=self.wg1, defaults={'number': 1, 'topic_acronym': 'cdra', 'github_account': self.org})
+        self.chair = self.make_user('wg1-chair')
+        person = core.actor_for(self.chair)
+        Role.objects.create(group=self.wg1, person=person, email=person.email(), name_id='chair')
+        self.client.logout()
+        self.client.force_login(self.chair)
+        self.url = reverse('fgtida:group-manage', args=['tidawg1'])
+
+    def make_user(self, username):
+        from ietf.person.models import Email
+        user = get_user_model().objects.create_user(username=username, email=f'{username}@example.test', password='unused-test-password')
+        Email.objects.get_or_create(address=user.email, defaults={'person': core.actor_for(user), 'primary': True, 'origin': username})
+        return user
+
+    def document(self, name, group, slug='draft'):
+        doc = Document(name=name, title=name.replace('-', ' '), type_id='tida', group=group)
+        core.save_document(doc, core.actor_for(), 'Created.', data=b'text', filename='file.md',
+                           state=State.objects.get(type_id='tida', slug=slug))
+        return doc
+
+    def test_only_chairs_editors_and_admins_of_this_group(self):
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+        self.assertContains(self.client.get(reverse('fgtida:group', args=['tidawg1'])), 'Manage')
+        self.assertEqual(self.client.get(reverse('fgtida:group-manage', args=['tidawg2'])).status_code, 404)
+        self.assertNotContains(self.client.get(reverse('fgtida:group', args=['tidawg2'])), '/manage/')
+        member = self.make_user('wg1-member')
+        Role.objects.create(group=self.wg1, person=core.actor_for(member), email=core.actor_for(member).email(), name_id='member')
+        self.client.force_login(member)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+
+    def test_status_changes_follow_the_workflow_and_stay_in_the_group(self):
+        own = self.document('wg1-item', self.wg1, 'draft')
+        other = self.document('wg2-item', self.wg2, 'draft')
+        self.client.post(self.url, {'action': 'state', 'document': own.pk, 'state': 'review'})
+        self.assertEqual(state_of(own), 'review')
+        self.client.post(self.url, {'action': 'state', 'document': own.pk, 'state': 'submitted'})
+        self.assertEqual(state_of(own), 'review')
+        self.assertEqual(self.client.post(self.url, {'action': 'state', 'document': other.pk, 'state': 'review'}).status_code, 404)
+        self.assertEqual(state_of(other), 'draft')
+
+    def test_participants_are_chosen_among_registered_users(self):
+        user = self.make_user('participant')
+        person = core.actor_for(user)
+        page = self.client.get(self.url, {'people': 'participant'})
+        self.assertContains(page, person.name)
+        self.client.post(self.url, {'action': 'add_member', 'person': person.pk})
+        role = Role.objects.get(group=self.wg1, person=person, name_id='member')
+        self.client.post(self.url, {'action': 'remove_member', 'role': role.pk})
+        self.assertFalse(Role.objects.filter(pk=role.pk).exists())
+        chair_role = Role.objects.get(group=self.wg1, name_id='chair')
+        self.assertEqual(self.client.post(self.url, {'action': 'remove_member', 'role': chair_role.pk}).status_code, 404)
+
+    def test_deliverables_link_github_files_of_allowed_organizations(self):
+        url = 'https://github.com/fg-tida-wg1/wg1-deliverable/blob/main/src/doc/index.rst'
+        self.client.post(self.url, {'action': 'deliverable', 'url': url})
+        repository = GitHubRepository.objects.get(account=self.org, name='wg1-deliverable')
+        self.assertEqual((repository.group, repository.mode, repository.category, repository.paths),
+                         (self.wg1, 'files', 'deliverables', ['src/doc/index.rst']))
+        self.assertTrue(GitHubJob.objects.filter(kind='catalog', repository=repository).exists())
+        GitHubAccount.objects.create(organization='someone-else')
+        self.client.post(self.url, {'action': 'deliverable', 'url': 'https://github.com/someone-else/repo/blob/main/a.md'})
+        self.assertFalse(GitHubRepository.objects.filter(name='repo').exists())
+
+
+@override_settings(FGTIDA_REQUIRE_ADMIN_MFA=False)
+class WorkingGroupPageTests(TestCase):
+    setUp = native_tests.NativeDatatrackerTests.setUp
+
+    def test_about_page_has_no_status_line_or_generated_description(self):
+        group = Group.objects.get(acronym='tidawg1')
+        Group.objects.filter(pk=group.pk).update(description='FG-TIDA WG1: Example. Charter decisions remain with FG-TIDA editors.')
+        page = self.client.get(reverse('fgtida:group', args=['tidawg1']))
+        self.assertNotContains(page, 'WG · Active')
+        self.assertNotContains(page, 'Charter decisions remain')
+        for section in ['members', 'history', 'charter']:
+            self.assertNotContains(self.client.get(f'/group/tidawg1/{section}/'), ' · Active')

@@ -13,6 +13,9 @@ TYPE_LABELS = [('tida', 'FG-TIDA document'), ('agenda', 'Agenda'), ('minutes', '
                ('slides', 'Slide'), ('charter', 'Charter'), ('tida-template', 'Template'),
                ('recording', 'Recording')]
 DOCUMENT_TYPES = [slug for slug, label in TYPE_LABELS]
+LEADER_ORDER = {'chair': 0, 'cochair': 1, 'editor': 2, 'rapporteur': 3, 'secr': 4}
+# Group roles that may manage their own working group from its Manage page.
+MANAGER_ROLES = {'chair', 'cochair', 'editor'}
 GROUP_ROLES = {'chair': 'Chair', 'cochair': 'Co-Chair', 'secr': 'Secretariat', 'editor': 'Editor', 'rapporteur': 'Rapporteur', 'member': 'Member'}
 CATEGORIES = [('deliverables', 'Deliverables'), ('themes', 'Themes'), ('use-cases', 'Use cases'),
               ('templates', 'Templates'), ('resources', 'Resources')]
@@ -150,3 +153,13 @@ def save_document(doc, actor, note, data=None, filename=None, state=None, sessio
         from .file_safety import retire_private_after_archive
         retire_private_after_archive(data, filename, archive_path=artifact)
     return doc
+
+
+def can_manage_group(user, group):
+    """Administrators, or a chair/co-chair/editor of this working group."""
+    if not getattr(user, 'is_authenticated', False) or group is None or group.type_id != 'wg':
+        return False
+    if user.is_superuser or user.has_perm('group.change_group'):
+        return True
+    from ietf.group.models import Role
+    return Role.objects.filter(group=group, person__user=user, name_id__in=MANAGER_ROLES).exists()

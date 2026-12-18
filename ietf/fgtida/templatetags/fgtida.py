@@ -254,6 +254,21 @@ def group_number(group):
 
 
 @register.filter
+def group_acronym(group):
+    from django.core.exceptions import ObjectDoesNotExist
+    try:
+        return (group.tida_configuration.topic_acronym or '').upper()
+    except ObjectDoesNotExist:
+        return ''
+
+
+@register.simple_tag(takes_context=True)
+def can_manage_group(context, group):
+    request = context.get('request')
+    return bool(request) and core.can_manage_group(request.user, group)
+
+
+@register.filter
 def group_label(group):
     if group.acronym == 'tida':
         return ''
