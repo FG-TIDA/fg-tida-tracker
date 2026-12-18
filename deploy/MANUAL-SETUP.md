@@ -181,7 +181,8 @@ in chat, screenshots, tickets or repository workflow files.
    For each organization enter its matching installation ID; leave it enabled.
 5. In **Working group configurations**, verify WG number, topic acronym, group
    and GitHub organization. These values determine official repository names.
-   WG0's `uct` is an editable local shorthand; confirm it with the group.
+   WG0's `ucto` is an editable local shorthand; confirm it with the group.
+   Existing repositories keep their names (for example `wg0-uct-charter`).
 6. In the App's webhook **Advanced / Recent deliveries**, inspect/redeliver its
    ping. A correctly configured ping returns HTTP 200 and `ready`. A 503 normally
    means the secret/configuration or deployed integration is missing; a 401 means

@@ -59,11 +59,11 @@ save/deploy before running `python ietf/manage.py check` in a new Shell. Bootstr
 does not start Memcached; staged startup does. Follow MANUAL-SETUP.md for the
 complete order. Keep `FGTIDA_ENV=production` and the pre-deploy migration unchanged.
 
-The configuration command seeds WG0 (Use Cases and Terminology), WG1 (Continuous
+The configuration command seeds WG0 (Use Cases, Terminology, Taxonomy and Ontology), WG1 (Continuous
 and Dynamic Remote Attestation for Agentic AI), WG2 (Identity, Behaviour and
 Enforcement for AI Agents), and explicit document sources. Names remain editable
 and later runs preserve edited mappings. Topic names come from the public WG
-profiles/charters; draft charters are not automatically approved. The WG0 `uct`
+profiles/charters; draft charters are not automatically approved. The WG0 `ucto`
 repository acronym is an editable local shorthand, not an asserted official acronym.
 The old, unconfigured WG3 placeholder is marked Concluded only if it still has
 its generic name and no documents, sessions, memberships, milestones, submissions
