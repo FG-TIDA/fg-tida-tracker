@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% load fgtida %}
+{% block title %}Manage {{ group.name }} | FG-TIDA{% endblock %}
+{% block content %}{% include 'fgtida/group_tabs.html' %}
+<div class="row g-4">
+<div class="col-xl-8">
+<section class="fgtida-wg-card mb-4" aria-labelledby="manage-pending"><h2 id="manage-pending" class="h5">Contributions awaiting a decision</h2>
+<p class="small text-body-secondary">Adopting moves a contribution into this working group's work; rejecting closes it.</p>
+<ul class="list-unstyled mb-0 fgtida-wg-doclist">{% for item in pending %}<li><span>{% if item.document %}<a href="{% url 'fgtida:document' item.document.name %}">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}<br><span class="small text-body-secondary">Submitted {{ item.created|date:"j M Y" }}</span></span>
+<form method="post" class="d-flex gap-2 flex-shrink-0">{% csrf_token %}<input type="hidden" name="contribution" value="{{ item.pk }}"><button class="btn btn-sm btn-success" name="action" value="adopt">Adopt</button><button class="btn btn-sm btn-outline-danger" name="action" value="reject">Reject</button></form></li>{% empty %}<li class="text-body-secondary small">No contributions are waiting.</li>{% endfor %}</ul></section>
+
+<section class="fgtida-wg-card mb-4" aria-labelledby="manage-status"><h2 id="manage-status" class="h5">Document status</h2>
+<form method="get" class="d-flex gap-2 my-3"><label for="manage-q" class="visually-hidden">Find a document</label><input id="manage-q" name="q" value="{{ query }}" type="search" placeholder="Find a document" class="form-control"><button class="btn btn-outline-primary" type="submit">Search</button></form>
+<div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th scope="col">Document</th><th scope="col">Status</th><th scope="col">Change to</th></tr></thead><tbody>
+{% for row in rows %}<tr><td><a href="{% url 'fgtida:document' row.document.name %}">{{ row.document.title }}</a></td><td class="text-nowrap"><span class="badge rounded-pill text-bg-light border">{{ row.state }}</span></td>
+<td>{% if row.choices %}<form method="post" class="d-flex gap-2">{% csrf_token %}<input type="hidden" name="action" value="state"><input type="hidden" name="document" value="{{ row.document.pk }}"><label class="visually-hidden" for="state-{{ row.document.pk }}">New status for {{ row.document.title }}</label><select id="state-{{ row.document.pk }}" name="state" class="form-select form-select-sm">{% for slug, label in row.choices %}<option value="{{ slug }}">{{ label }}</option>{% endfor %}</select><button class="btn btn-sm btn-primary">Save</button></form>{% else %}<span class="small text-body-secondary">Final</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="3" class="text-body-secondary">No documents found.</td></tr>{% endfor %}</tbody></table></div>
+{% include 'fgtida/pagination.html' %}</section>
+</div>
+
+<div class="col-xl-4">
+<section class="fgtida-wg-card mb-4" aria-labelledby="manage-deliverables"><h2 id="manage-deliverables" class="h5">Deliverables from GitHub</h2>
+<p class="small text-body-secondary">Paste the GitHub link of the deliverable's main file. The tracker checks it for updates every two hours.{% if organizations %} Allowed organizations: {{ organizations|join:", " }}.{% endif %}</p>
+<form method="post" class="mb-3">{% csrf_token %}<input type="hidden" name="action" value="deliverable"><label for="deliverable-url" class="form-label">GitHub file link</label><input id="deliverable-url" name="url" type="url" required class="form-control mb-2" placeholder="https://github.com/organization/repository/blob/main/src/doc/index.rst"><button class="btn btn-primary w-100">Add deliverable</button></form>
+<ul class="list-unstyled mb-0 small fgtida-wg-links">{% for source in sources %}{% for path in source.paths %}<li><i class="bi bi-github" aria-hidden="true"></i> <a href="{{ source.url }}/blob/{{ source.branch }}/{{ path }}">{{ source.name }}/{{ path }}</a>{% if source.last_error %} <span class="text-danger">· {{ source.last_error }}</span>{% elif source.last_sync %} <span class="text-body-secondary">· checked {{ source.last_sync|date:"j M H:i" }}</span>{% else %} <span class="text-body-secondary">· waiting for first check</span>{% endif %}</li>{% endfor %}{% empty %}<li class="text-body-secondary">No deliverables linked yet.</li>{% endfor %}</ul></section>
+
+<section class="fgtida-wg-card" aria-labelledby="manage-people"><h2 id="manage-people" class="h5">Participants</h2>
+<form method="get" class="d-flex gap-2 mb-2"><input type="hidden" name="q" value="{{ query }}"><label for="people-q" class="visually-hidden">Find a registered user</label><input id="people-q" name="people" value="{{ people_query }}" type="search" placeholder="Find a registered user" class="form-control"><button class="btn btn-outline-primary" type="submit">Find</button></form>
+{% if people_query %}<ul class="list-unstyled small mb-3 fgtida-wg-people">{% for person in candidates %}<li><span class="fgtida-wg-avatar" aria-hidden="true">{{ person.name|slice:":1" }}</span><span class="flex-grow-1">{{ person.name }}</span><form method="post">{% csrf_token %}<input type="hidden" name="action" value="add_member"><input type="hidden" name="person" value="{{ person.pk }}"><button class="btn btn-sm btn-outline-success">Add</button></form></li>{% empty %}<li class="text-body-secondary">No registered user matches.</li>{% endfor %}</ul>{% endif %}
+<h3 class="h6 mt-3">{{ members|length }} participant{{ members|length|pluralize }}</h3>
+<ul class="list-unstyled small mb-0 fgtida-wg-people">{% for role in members %}<li><span class="fgtida-wg-avatar" aria-hidden="true">{{ role.person.name|slice:":1" }}</span><span class="flex-grow-1">{{ role.person.name }}</span><form method="post">{% csrf_token %}<input type="hidden" name="action" value="remove_member"><input type="hidden" name="role" value="{{ role.pk }}"><button class="btn btn-sm btn-link text-danger p-0" aria-label="Remove {{ role.person.name }}">Remove</button></form></li>{% empty %}<li class="text-body-secondary">No participants yet.</li>{% endfor %}</ul></section>
+</div></div>
+{% endblock %}

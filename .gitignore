@@ -64,3 +64,8 @@ tmp/
 !.yarn/sdks
 !.yarn/versions
 /fgtida-blobs/
+# Operational documentation and configuration examples stay outside Git.
+/deploy/*.md
+!/deploy/README.md
+/deploy/*.example
+/deploy/*.env

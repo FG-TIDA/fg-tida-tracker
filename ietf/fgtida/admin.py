@@ -545,6 +545,8 @@ class FgRoleAdmin(admin.ModelAdmin):
             kwargs['queryset'] = core.groups()
         if db_field.name == 'name':
             kwargs['queryset'] = db_field.remote_field.model.objects.filter(slug__in=core.GROUP_ROLES)
+            kwargs['help_text'] = ('Chair, Co-Chair and Editor can manage this working group from its Manage page: '
+                                   'contribution status, deliverables from GitHub and participants.')
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     def save_model(self, request, obj, form, change):

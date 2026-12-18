@@ -13,6 +13,7 @@ from . import liaisons
 from . import github_working
 from . import photos
 from . import submission_jobs
+from . import wg_management
 
 app_name = 'fgtida'
 urlpatterns = [
@@ -73,6 +74,7 @@ urlpatterns = [
     path('doc/<slug:name>/images/<str:rev>/<path:path>', views.document_image, name='document-image'),
     path('group/fg-tida/', views.groups, name='groups'),
     path('group/<slug:acronym>/about/', views.group, name='group'),
+    path('group/<slug:acronym>/manage/', wg_management.manage, name='group-manage'),
     path('group/<slug:acronym>/documents/', views.search, name='group-documents'),
     path('group/<slug:acronym>/members/', views.group, {'section': 'members'}, name='members'),
     path('group/<slug:acronym>/photos/', views.group, {'section': 'photos'}, name='photos'),

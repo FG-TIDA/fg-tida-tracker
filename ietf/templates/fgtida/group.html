@@ -1,15 +1,30 @@
 {% extends "base.html" %}{% load fgtida %}
 {% block title %}{{ group.name }} | FG-TIDA{% endblock %}
-{% block content %}{% include 'fgtida/group_tabs.html' %}<p>{{ group.type.name }} · {{ group.state.name }}</p>
-{% if perms.group.change_group %}<a class="btn btn-primary mb-3" href="{% url 'admin:group_group_change' group.pk %}">Edit group</a>{% endif %}
-{% if section == 'about' %}<div>{{ group_description|rich_text }}</div>
-{% if github_organization %}<h2>WG{{ wg_number }} GitHub Organization</h2><ul><li><a href="https://github.com/{{ github_organization }}">{{ github_organization }}</a></li></ul>{% endif %}
-<h2>Leadership and roles</h2><ul>{% for role in roles %}<li>{{ role.name.name }}: <a href="{% url 'fgtida:person' role.person.pk %}">{{ role.person.name }}</a></li>{% empty %}<li>No roles have been assigned.</li>{% endfor %}</ul>
-{% if perms.group.add_role %}<p><a href="{% url 'admin:group_role_add' %}?group={{ group.pk }}">Add a role</a>{% if perms.person.add_person %} · <a href="{% url 'admin:person_person_add' %}">Create a person profile without an account</a>{% endif %}</p>{% endif %}
-<h2>Charter</h2><ul>{% if charter %}<li><a href="{% url 'fgtida:document' charter.name %}">{{ charter.title }}</a></li>{% else %}<li>No charter has been recorded.</li>{% endif %}</ul>
-<h2>Documents</h2><ul>{% for doc in documents %}<li><a href="{% url 'fgtida:document' doc.name %}">{{ doc.title }}</a></li>{% empty %}<li>No documents.</li>{% endfor %}</ul>
-<a href="{% url 'fgtida:documents' %}?group={{ group.acronym }}">Search all group documents</a>
-<h2 class="mt-4">Mailing list and resources</h2><ul>{% if group.list_email %}<li>{{ group.list_email }}</li>{% endif %}{% if group.list_subscribe %}<li><a href="{{ group.list_subscribe }}">Subscribe to the mailing list</a></li>{% endif %}{% for resource in resources %}<li><a href="{{ resource.url }}">{{ resource.name }}</a></li>{% endfor %}</ul>
+{% block content %}{% include 'fgtida/group_tabs.html' %}
+{% if section == 'about' %}<div class="row g-4 fgtida-wg-about">
+<div class="col-lg-8">
+<div class="row row-cols-2 row-cols-md-4 g-3 mb-4" role="list" aria-label="At a glance">
+<div class="col" role="listitem"><a class="fgtida-wg-stat" href="{% url 'fgtida:group-documents' group.acronym %}"><span class="fgtida-wg-stat-value">{{ document_count }}</span><span class="fgtida-wg-stat-label">Documents</span></a></div>
+<div class="col" role="listitem"><a class="fgtida-wg-stat" href="{% url 'fgtida:deliverables' group.acronym %}"><span class="fgtida-wg-stat-value">{{ deliverable_count }}</span><span class="fgtida-wg-stat-label">Deliverables</span></a></div>
+<div class="col" role="listitem"><a class="fgtida-wg-stat" href="{% url 'fgtida:members' group.acronym %}"><span class="fgtida-wg-stat-value">{{ member_count }}</span><span class="fgtida-wg-stat-label">Members</span></a></div>
+<div class="col" role="listitem"><a class="fgtida-wg-stat" href="{% url 'fgtida:charter' group.acronym %}"><span class="fgtida-wg-stat-value"><i class="bi {% if charter %}bi-file-earmark-check{% else %}bi-file-earmark{% endif %}" aria-hidden="true"></i></span><span class="fgtida-wg-stat-label">{% if charter %}Charter{% else %}No charter yet{% endif %}</span></a></div>
+</div>
+<section class="fgtida-wg-card" aria-labelledby="wg-recent"><div class="d-flex justify-content-between align-items-baseline gap-2 mb-2"><h2 id="wg-recent" class="h5 mb-0">Recent documents</h2><a class="small" href="{% url 'fgtida:documents' %}?group={{ group.acronym }}">All documents <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>
+<ul class="list-unstyled mb-0 fgtida-wg-doclist">{% for doc in documents %}<li><a href="{% url 'fgtida:document' doc.name %}">{{ doc.title }}</a><span class="fgtida-wg-docmeta">{% document_type doc as type_label %}{% if type_label %}<span class="badge rounded-pill text-bg-light border">{{ type_label }}</span> {% endif %}{{ doc.time|date:"j M Y" }}</span></li>{% empty %}<li class="text-body-secondary">No documents yet.</li>{% endfor %}</ul></section>
+</div>
+<aside class="col-lg-4" aria-label="Working group details">
+<section class="fgtida-wg-card mb-3" aria-labelledby="wg-leaders"><h2 id="wg-leaders" class="h6 fgtida-wg-card-title">Leadership</h2>
+<ul class="list-unstyled mb-0 fgtida-wg-people">{% for role in leaders %}<li><span class="fgtida-wg-avatar" aria-hidden="true">{{ role.person.name|slice:":1" }}</span><span><a href="{% url 'fgtida:person' role.person.pk %}">{{ role.person.name }}</a><br><span class="small text-body-secondary">{{ role.name.name }}</span></span></li>{% empty %}<li class="text-body-secondary small">To be announced.</li>{% endfor %}</ul>
+{% if perms.group.add_role %}<p class="small mt-3 mb-0"><a href="{% url 'admin:group_role_add' %}?group={{ group.pk }}">Add a chair, editor or member</a></p>{% endif %}</section>
+<section class="fgtida-wg-card mb-3" aria-labelledby="wg-links"><h2 id="wg-links" class="h6 fgtida-wg-card-title">Links</h2><ul class="list-unstyled mb-0 fgtida-wg-links">
+{% if charter %}<li><i class="bi bi-file-earmark-text" aria-hidden="true"></i> <a href="{% url 'fgtida:document' charter.name %}">{{ charter.title }}</a></li>{% endif %}
+{% if github_organization %}<li><i class="bi bi-github" aria-hidden="true"></i> <a href="https://github.com/{{ github_organization }}">github.com/{{ github_organization }}</a></li>{% endif %}
+{% if group.list_subscribe %}<li><i class="bi bi-envelope" aria-hidden="true"></i> <a href="{{ group.list_subscribe }}">Subscribe to the mailing list</a></li>{% elif group.list_email %}<li><i class="bi bi-envelope" aria-hidden="true"></i> {{ group.list_email }}</li>{% endif %}
+{% for resource in resources %}<li><i class="bi bi-link-45deg" aria-hidden="true"></i> <a href="{{ resource.url }}">{{ resource.name }}</a></li>{% endfor %}
+{% if not charter and not github_organization and not group.list_subscribe and not group.list_email and not resources %}<li class="text-body-secondary small">No links yet.</li>{% endif %}
+</ul></section>
+{% if perms.group.change_group %}<a class="btn btn-outline-primary btn-sm" href="{% url 'admin:group_group_change' group.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Edit group</a>{% endif %}
+</aside></div>
 {% elif section == 'charter' %}<h2>Charter</h2>
 {% if security_pending %}<p role="status">The charter preview is awaiting security checks.</p>{% endif %}
 {% if charter %}<p><a href="{% url 'fgtida:document' charter.name %}">{{ charter.title }}</a></p><p>{% document_formats charter %}</p>{% if charter_is_rst %}{{ charter_text|rich_rst:charter.external_url }}{% else %}{{ charter_text|rich_text:charter.external_url }}{% endif %}{% else %}<p>No charter has been recorded for this working group yet.</p>{% endif %}
