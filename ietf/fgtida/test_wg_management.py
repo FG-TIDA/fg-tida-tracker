@@ -156,3 +156,36 @@ class CharterTests(TestCase):
         charter.refresh_from_db()
         self.assertEqual(charter.title, f'FG-TIDA WG0: {group.name} (UCTO)')
         self.assertEqual(DocumentAttribution.objects.get(document=charter).authors, 'Trisha Chakraborty\nLisa Bechtold')
+
+
+@override_settings(FGTIDA_REQUIRE_ADMIN_MFA=False, FGTIDA_MAIL_ENABLED=False)
+class IncubationRoundTripTests(IncubationAndSourcesTests):
+    def test_wg_to_incubation_to_another_wg_each_by_its_own_leadership(self):
+        incubation = Group.objects.get(acronym='incubation')
+        doc = self.document('wg1-proposal', self.wg1, 'submitted')
+        item = self.contribution(self.wg1, doc)
+        wg2_url = reverse('fgtida:group-manage', args=['tidawg2'])
+        # A WG1 chair cannot act in WG2, and only on items still in WG1.
+        self.assertEqual(self.client.post(wg2_url, {'action': 'to_incubation', 'contribution': item.pk}).status_code, 404)
+        self.client.post(self.url, {'action': 'to_incubation', 'contribution': item.pk})
+        item.refresh_from_db()
+        doc.refresh_from_db()
+        self.assertEqual((item.group, doc.group, item.status), (incubation, incubation, 'pending'))
+        # NWI for Incubation is a stream, not a managed working group.
+        self.assertEqual(self.client.get(reverse('fgtida:group-manage', args=['incubation'])).status_code, 404)
+        wg2_editor = self.make_user('wg2-editor')
+        person = core.actor_for(wg2_editor)
+        Role.objects.create(group=self.wg2, person=person, email=person.email(), name_id='editor')
+        self.client.force_login(wg2_editor)
+        self.assertEqual(self.client.post(self.url, {'action': 'move', 'contribution': item.pk}).status_code, 404)
+        self.client.post(wg2_url, {'action': 'move', 'contribution': item.pk})
+        item.refresh_from_db()
+        doc.refresh_from_db()
+        self.assertEqual((item.group, doc.group), (self.wg2, self.wg2))
+
+    def test_adopted_contributions_stay_in_their_group(self):
+        doc = self.document('adopted-wg1', self.wg1, 'draft')
+        item = self.contribution(self.wg1, doc)
+        self.client.post(self.url, {'action': 'to_incubation', 'contribution': item.pk})
+        item.refresh_from_db()
+        self.assertEqual(item.group, self.wg1)

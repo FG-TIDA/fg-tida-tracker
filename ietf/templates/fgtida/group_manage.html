@@ -4,9 +4,9 @@
 <div class="row g-4">
 <div class="col-xl-8">
 <section class="fgtida-wg-card mb-4" aria-labelledby="manage-pending"><h2 id="manage-pending" class="h5">Contributions awaiting a decision</h2>
-<p class="small text-body-secondary">Adopting moves a contribution into this working group's work; rejecting closes it.</p>
+<p class="small text-body-secondary">Adopting moves a contribution into this working group's work; rejecting closes it. “To incubation” returns it to NWI for Incubation, where another working group can take it.</p>
 <ul class="list-unstyled mb-0 fgtida-wg-doclist">{% for item in pending %}<li><span>{% if item.document %}<a href="{% url 'fgtida:document' item.document.name %}">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}<br><span class="small text-body-secondary">Submitted {{ item.created|date:"j M Y" }}</span></span>
-<form method="post" class="d-flex gap-2 flex-shrink-0">{% csrf_token %}<input type="hidden" name="contribution" value="{{ item.pk }}"><button class="btn btn-sm btn-success" name="action" value="adopt">Adopt</button><button class="btn btn-sm btn-outline-danger" name="action" value="reject">Reject</button></form></li>{% empty %}<li class="text-body-secondary small">No contributions are waiting.</li>{% endfor %}</ul></section>
+<form method="post" class="d-flex gap-2 flex-shrink-0">{% csrf_token %}<input type="hidden" name="contribution" value="{{ item.pk }}"><button class="btn btn-sm btn-success" name="action" value="adopt">Adopt</button><button class="btn btn-sm btn-outline-danger" name="action" value="reject">Reject</button><button class="btn btn-sm btn-outline-secondary" name="action" value="to_incubation" title="Move to NWI for Incubation">To incubation</button></form></li>{% empty %}<li class="text-body-secondary small">No contributions are waiting.</li>{% endfor %}</ul></section>
 
 <section class="fgtida-wg-card mb-4" aria-labelledby="manage-incubation"><h2 id="manage-incubation" class="h5">From NWI for Incubation</h2>
 <p class="small text-body-secondary">Move a contribution into this working group. It then appears above, waiting for the group's adoption decision.</p>

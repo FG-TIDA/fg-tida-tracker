@@ -1,8 +1,8 @@
 """Working group management for its chairs, co-chairs and editors.
 
 They may only, for their own working group: change contribution/document
-status along the defined workflow, move contributions from "NWI for
-Incubation" into their working group, link deliverables from GitHub for the
+status along the defined workflow, move contributions between their working group and the "NWI for
+Incubation" stream (which has no chairs or editors of its own), link deliverables from GitHub for the
 scheduled synchronization, and choose its participants among registered users.
 """
 import uuid
@@ -125,6 +125,26 @@ def move_from_incubation(group, contribution_pk, user):
     return item
 
 
+@transaction.atomic
+def move_to_incubation(group, contribution_pk, user):
+    """Return a contribution this group has not adopted to the NWI for Incubation stream."""
+    item = get_object_or_404(Contribution.objects.select_for_update(), pk=contribution_pk, group=group,
+                             status='pending', duplicate_of__isnull=True)
+    document = item.document
+    if document and (document.group_id != group.pk or state_of(document) != 'submitted'):
+        raise ValidationError('Only contributions not yet adopted by this working group can be moved to NWI for Incubation.')
+    incubation = core.groups().get(acronym='incubation')
+    actor = core.actor_for(user)
+    item.group = incubation
+    item.save(update_fields=['group'])
+    if document:
+        document.group = incubation
+        core.save_document(document, actor, f'Moved from {group.name} to NWI for Incubation.')
+    GroupEvent.objects.create(group=group, by=actor, type='info_changed',
+                              desc=f'Contribution moved to NWI for Incubation: {item.title}.')
+    return item
+
+
 @login_required
 @require_http_methods(['GET', 'POST'])
 def manage(request, acronym):
@@ -146,6 +166,9 @@ def manage(request, acronym):
             elif action == 'move':
                 item = move_from_incubation(group, request.POST.get('contribution'), request.user)
                 messages.success(request, f'“{item.title}” moved to this working group.')
+            elif action == 'to_incubation':
+                item = move_to_incubation(group, request.POST.get('contribution'), request.user)
+                messages.success(request, f'“{item.title}” moved to NWI for Incubation.')
             elif action == 'state':
                 document = change_state(group, request.POST.get('document'), request.POST.get('state'), request.user)
                 messages.success(request, f'Status of “{document.title}” updated.')
