@@ -256,7 +256,7 @@ def store_source(repository, key, data, filename, title, source_url, sha, catego
     doc.group=assigned_group
     doc.abstract = data.decode('utf-8-sig')[:2000] if PurePosixPath(filename).suffix.lower() in {'.md','.txt'} else ''
     doc.external_url = source_url
-    initial = 'draft' if repository.mode == 'workitem' or doc.type_id=='charter' else 'submitted'
+    initial = 'draft' if doc.type_id=='charter' else 'review' if repository.mode == 'workitem' else 'submitted'
     state = None if doc.pk and doc.states.exists() else State.objects.filter(type_id=doc.type_id, slug=initial if doc.type_id in {'tida','charter'} else 'active').first()
     if archive_metadata:
         doc.abstract = ''

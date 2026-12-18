@@ -14,6 +14,7 @@ from .models import GitHubJob, GitHubRepository
 from .work_items import state_of
 
 LABEL_COLORS = {'draft':'6c757d','review':'ffc107','published':'198754','withdrawn':'dc3545'}
+LABEL_NAMES = {'draft':'Draft','review':'Under review','published':'Published','withdrawn':'Withdrawn'}
 
 
 def write_client(item):
@@ -39,8 +40,8 @@ def update_state(item, client):
     if state not in LABEL_COLORS:
         return
     repo = item.repository.full_name
-    name = 'tida-state: '+state
-    description = 'Managed by FG-TIDA Datatracker. Current lifecycle state: '+state+'.'
+    name = 'tida-state: '+LABEL_NAMES[state]
+    description = 'Managed by FG-TIDA Datatracker. Current lifecycle state: '+LABEL_NAMES[state]+'.'
     labels = list(client.pages('/repos/'+repo+'/labels'))
     managed = next((label for label in labels if (label.get('description') or '').startswith('Managed by FG-TIDA Datatracker.')), None)
     data = {'name':name,'color':LABEL_COLORS[state], 'description':description}

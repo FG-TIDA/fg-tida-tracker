@@ -32,7 +32,7 @@ class WorkingGroupManagementTests(TestCase):
         Email.objects.get_or_create(address=user.email, defaults={'person': core.actor_for(user), 'primary': True, 'origin': username})
         return user
 
-    def document(self, name, group, slug='draft'):
+    def document(self, name, group, slug='review'):
         doc = Document(name=name, title=name.replace('-', ' '), type_id='tida', group=group)
         core.save_document(doc, core.actor_for(), 'Created.', data=b'text', filename='file.md',
                            state=State.objects.get(type_id='tida', slug=slug))
@@ -51,14 +51,17 @@ class WorkingGroupManagementTests(TestCase):
         self.assertEqual(self.client.get(self.url).status_code, 302)
 
     def test_status_changes_follow_the_workflow_and_stay_in_the_group(self):
-        own = self.document('wg1-item', self.wg1, 'draft')
-        other = self.document('wg2-item', self.wg2, 'draft')
+        own = self.document('wg1-item', self.wg1, 'submitted')
+        other = self.document('wg2-item', self.wg2, 'submitted')
+        # Incubated is the plenary's decision, recorded by administrators.
+        self.client.post(self.url, {'action': 'state', 'document': own.pk, 'state': 'incubated'})
+        self.assertEqual(state_of(own), 'submitted')
         self.client.post(self.url, {'action': 'state', 'document': own.pk, 'state': 'review'})
         self.assertEqual(state_of(own), 'review')
         self.client.post(self.url, {'action': 'state', 'document': own.pk, 'state': 'submitted'})
         self.assertEqual(state_of(own), 'review')
         self.assertEqual(self.client.post(self.url, {'action': 'state', 'document': other.pk, 'state': 'review'}).status_code, 404)
-        self.assertEqual(state_of(other), 'draft')
+        self.assertEqual(state_of(other), 'submitted')
 
     def test_participants_are_chosen_among_registered_users(self):
         user = self.make_user('participant')
@@ -119,13 +122,13 @@ class IncubationAndSourcesTests(WorkingGroupManagementTests):
     def test_admin_follows_a_github_repository_for_a_contribution(self):
         from .tracked_sources import track_document
         from .models import GitHubSource
-        doc = self.document('adopted-item', self.wg1, 'draft')
+        doc = self.document('adopted-item', self.wg1, 'review')
         source = track_document(doc, 'https://github.com/fg-tida-wg1/wg1-new-item', self.user)
         self.assertEqual((source.document, source.sync_mode, source.source_key), (doc, 'automatic', 'file:src/doc/index.rst'))
         self.assertEqual((source.repository.group, source.repository.mode), (self.wg1, 'files'))
         doc.refresh_from_db()
         self.assertEqual(doc.external_url, 'https://github.com/fg-tida-wg1/wg1-new-item/blob/main/src/doc/index.rst')
-        other = self.document('another-item', self.wg2, 'draft')
+        other = self.document('another-item', self.wg2, 'review')
         from django.core.exceptions import ValidationError
         with self.assertRaises(ValidationError):
             track_document(other, 'https://github.com/fg-tida-wg1/wg1-new-item', self.user)
@@ -184,8 +187,31 @@ class IncubationRoundTripTests(IncubationAndSourcesTests):
         self.assertEqual((item.group, doc.group), (self.wg2, self.wg2))
 
     def test_adopted_contributions_stay_in_their_group(self):
-        doc = self.document('adopted-wg1', self.wg1, 'draft')
+        doc = self.document('adopted-wg1', self.wg1, 'review')
         item = self.contribution(self.wg1, doc)
         self.client.post(self.url, {'action': 'to_incubation', 'contribution': item.pk})
         item.refresh_from_db()
         self.assertEqual(item.group, self.wg1)
+
+
+@override_settings(FGTIDA_REQUIRE_ADMIN_MFA=False, FGTIDA_MAIL_ENABLED=False)
+class PublishedWorkflowTests(IncubationAndSourcesTests):
+    def test_labels_and_incubated_items_allocated_to_a_group(self):
+        names = dict(State.objects.filter(type_id='tida', used=True).values_list('slug', 'name'))
+        self.assertEqual(names, {'submitted': 'Submitted', 'incubated': 'Incubated', 'review': 'Under review',
+                                 'published': 'Published', 'rejected': 'Rejected', 'withdrawn': 'Withdrawn'})
+        incubation = Group.objects.get(acronym='incubation')
+        doc = self.document('queued-idea', incubation, 'incubated')
+        item = self.contribution(incubation, doc)
+        self.client.post(self.url, {'action': 'move', 'contribution': item.pk})
+        doc.refresh_from_db()
+        self.assertEqual((doc.group, state_of(doc)), (self.wg1, 'submitted'))
+
+    def test_adoption_puts_the_work_item_under_review(self):
+        from .models import Contribution
+        doc = self.document('to-adopt', self.wg1, 'submitted')
+        item = self.contribution(self.wg1, doc)
+        self.client.post(self.url, {'action': 'adopt', 'contribution': item.pk})
+        doc.refresh_from_db()
+        self.assertEqual(state_of(doc), 'review')
+        self.assertEqual(Contribution.objects.get(pk=item.pk).get_status_display(), 'Adopted (Under review)')

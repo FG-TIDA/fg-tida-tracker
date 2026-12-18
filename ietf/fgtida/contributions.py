@@ -740,7 +740,7 @@ def accept(pk, user, target_group=None):
         doc.group=group
         core.save_document(doc,core.actor_for(user),f'Assigned to adopting group: {group.name}.')
     from .work_items import transition
-    transition(doc,'draft',core.actor_for(user),f'Contribution {item.pk} adopted by {group.name}.')
+    transition(doc,'review',core.actor_for(user),f'Contribution {item.pk} adopted by {group.name}: Under review.')
     work,_=WorkItem.objects.get_or_create(document=doc,defaults={'short_name':item.work_item_acronym or slugify(item.title)[:48] or f'item-{item.pk}'})
     # An adopted item is now edited in its official repository. The original
     # issue remains provenance and cannot overwrite the adopted document.

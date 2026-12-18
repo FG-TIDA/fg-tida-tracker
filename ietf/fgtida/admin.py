@@ -424,7 +424,7 @@ class ContributionAdmin(admin.ModelAdmin):
                 accept(item.pk, request.user)
             except ValidationError as error:
                 self.message_user(request,'; '.join(error.messages),level='error')
-        self.message_user(request, 'Eligible proposals adopted as Draft. Repository creation remains queued until GitHub is configured.')
+        self.message_user(request, 'Eligible proposals adopted: Under review. Repository creation remains queued until GitHub is configured.')
 
     @admin.action(description='Reject selected pending contributions', permissions=['change'])
     def reject_contributions(self, request, queryset):

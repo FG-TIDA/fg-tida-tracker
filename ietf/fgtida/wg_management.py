@@ -24,7 +24,9 @@ from .models import Contribution, GitHubAccount, GitHubJob, GitHubRepository
 from .work_items import TRANSITIONS, state_of, transition
 
 STATE_TYPES = ('tida', 'charter')
-STATE_ORDER = ['submitted', 'draft', 'review', 'approved', 'published', 'rejected', 'withdrawn']
+STATE_ORDER = ['submitted', 'incubated', 'draft', 'review', 'approved', 'published', 'rejected', 'withdrawn']
+# Incubated is the plenary's dispatch decision, recorded by the administrators.
+LEADER_STATES = set(STATE_ORDER) - {'incubated', 'submitted'}
 
 
 def parse_github_file(url):
@@ -73,7 +75,7 @@ def link_deliverable(group, url, user):
 def change_state(group, document_pk, state, user):
     document = get_object_or_404(core.documents().filter(group=group, type_id__in=STATE_TYPES), pk=document_pk)
     current = state_of(document)
-    if state not in TRANSITIONS.get(current, set()):
+    if state not in TRANSITIONS.get(current, set()) & LEADER_STATES:
         raise ValidationError('This status change is not allowed by the workflow.')
     transition(document, state, core.actor_for(user), f'Status changed by the {group.acronym} working group leadership.')
     return document
@@ -120,6 +122,9 @@ def move_from_incubation(group, contribution_pk, user):
     if document and document.group.acronym == 'incubation':
         document.group = group
         core.save_document(document, actor, f'Moved from NWI for Incubation to {group.name}.')
+        if state_of(document) == 'incubated':
+            # Allocated to this working group: Submitted until the group decides adoption.
+            transition(document, 'submitted', actor, f'Allocated to {group.name}; awaiting its adoption decision.')
     GroupEvent.objects.create(group=group, by=actor, type='info_changed',
                               desc=f'Contribution moved from NWI for Incubation: {item.title}.')
     return item
@@ -201,7 +206,7 @@ def manage(request, acronym):
         current = state_of(document)
         rows.append({'document': document, 'state': names.get((document.type_id, current), current.title()),
                      'choices': [(slug, names.get((document.type_id, slug), slug.title())) for slug in
-                                 STATE_ORDER if slug in TRANSITIONS.get(current, set())]})
+                                 STATE_ORDER if slug in TRANSITIONS.get(current, set()) & LEADER_STATES]})
     people_query = request.GET.get('people', '').strip()[:100]
     members = Role.objects.filter(group=group, name_id='member').select_related('person').order_by('person__name')
     candidates = []

@@ -115,9 +115,9 @@ def public_item(pk):
 def state_badge(request,pk):
     item=public_item(pk)
     state=state_of(item.document)
-    from .github_jobs import LABEL_COLORS
+    from .github_jobs import LABEL_COLORS, LABEL_NAMES
     from xml.sax.saxutils import escape
-    label={'review':'Under review'}.get(state,state.capitalize())
+    label=LABEL_NAMES.get(state,state.capitalize())
     color=LABEL_COLORS.get(state,'0d6efd')
     foreground='#000' if state=='review' else '#fff'
     svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="220" height="24" role="img" aria-label="Tracker state: {escape(label)}"><rect width="110" height="24" fill="#555"/><rect x="110" width="110" height="24" fill="#{color}"/><g fill="#fff" font-family="Arial,sans-serif" font-size="12" text-anchor="middle"><text x="55" y="16">FG-TIDA</text><text x="165" y="16" fill="{foreground}">{escape(label)}</text></g></svg>'

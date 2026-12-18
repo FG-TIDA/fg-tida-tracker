@@ -137,7 +137,7 @@ class Contribution(models.Model):
     content = DiskBinaryField(editable=False)
     created = models.DateTimeField(auto_now_add=True, db_index=True)
     status = models.CharField(max_length=16, default='pending', db_index=True,
-        choices=[('pending', 'Awaiting review'), ('accepted', 'Accepted'), ('rejected', 'Rejected'), ('catalogued', 'Imported from GitHub')])
+        choices=[('pending', 'Submitted'), ('accepted', 'Adopted (Under review)'), ('rejected', 'Rejected'), ('catalogued', 'Imported from GitHub')])
     review_note = models.TextField(blank=True)
     reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
         on_delete=models.SET_NULL, related_name='reviewed_contributions')
