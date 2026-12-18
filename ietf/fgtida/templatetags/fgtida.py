@@ -13,9 +13,12 @@ register = template.Library()
 @register.simple_tag
 def room_label(room):
     name = room.name if room else 'To be confirmed'
-    match = re.search(r'(?i)\bROOM\s+([IVXLCDM]+|\d+[A-Za-z]?)\b', name)
+    # Numbered or coded rooms (ROOM XI, Room K1) and named rooms (Room Popov).
+    match = re.search(r'\b(?i:ROOM)\s+((?i:[IVXLCDM]+|\d+[A-Z]?|[A-Z]\d+[A-Z]?)|[A-Z][a-z]+)\b', name)
     if match:
-        return format_html('<span class="fgtida-room-label"><span class="fgtida-room-badge">{}</span><span>{}</span></span>', match[1].upper(), name)
+        code = match[1]
+        badge = code if re.fullmatch(r'[A-Z][a-z]+', code) and not re.fullmatch(r'(?i)[IVXLCDM]+', code) else code.upper()
+        return format_html('<span class="fgtida-room-label"><span class="fgtida-room-badge">{}</span><span>{}</span></span>', badge, name)
     return format_html('<span class="fgtida-room-label">{}</span>', name)
 
 

@@ -54,7 +54,7 @@ def prepare_issue(original, *, title, credits, client=None):
     adapted = fit_text(text, title=title, version=version,
         authors=credits.get('authors') or (), affiliations=credits.get('affiliations') or (),
         contacts=credits.get('contact_emails') or (), abstract=abstract,
-        working_group='wg0: Use Cases, Taxonomy, and Terminology (UCT)')
+        working_group='wg0: Use Cases, Terminology, Taxonomy and Ontology (UCTO)')
     files = {'original/github-issue.md': original}
     # Embed only explicitly referenced, bounded GitHub-hosted images. The client
     # checks each redirect against its existing public asset-host allowlist.

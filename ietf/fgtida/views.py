@@ -513,7 +513,7 @@ def meeting(request, num, section='agenda'):
             session__in=sessions, timeslot__meeting=meeting).select_related(
             'timeslot', 'timeslot__location', 'session', 'session__group').prefetch_related(
             Prefetch('session__materials', queryset=core.documents().select_related('type').prefetch_related('tida_versions'), to_attr='public_materials'), 'session__tida_resources'
-            ).order_by('timeslot__time', 'timeslot__location__name', 'pk'))
+            ).order_by('timeslot__time', 'timeslot__location_id', 'pk'))
         days = {}
         status_by_session = dict(sessions.values_list('pk', 'current_status'))
         for assignment in assignments:

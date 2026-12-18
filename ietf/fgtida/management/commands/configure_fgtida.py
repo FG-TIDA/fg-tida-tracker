@@ -41,7 +41,7 @@ class Command(BaseCommand):
         root, _ = Group.objects.get_or_create(acronym='tida', defaults={
             'name': 'Trust and Identity for Humans and Agentic AI', 'type_id': 'fg', 'state_id': 'active',
             'description': 'ITU-T Focus Group on Trust and Identity for Humans and Agentic AI.'})
-        for acronym, name in [('tidawg0', 'Use Cases, Taxonomy, and Terminology'),
+        for acronym, name in [('tidawg0', 'Use Cases, Terminology, Taxonomy and Ontology'),
                               ('tidawg1', 'Continuous and Dynamic Remote Attestation for Agentic AI'),
                               ('tidawg2', 'Identity, Behaviour and Enforcement for AI Agents'), ('incubation', INCUBATION_NAME)]:
             Group.objects.get_or_create(acronym=acronym, defaults={'name': name,
