@@ -1,13 +1,21 @@
-{% load fgtida %}{% group_number group_obj as number %}<h1>{{ group_obj|group_label }}</h1>
-<nav aria-label="Group sections" class="mb-4"><ul class="nav nav-tabs flex-wrap">
-<li class="nav-item"><a class="nav-link {% if section == 'about' %}active{% endif %}" href="{% url 'fgtida:group' group_obj.acronym %}">About</a></li>
-<li class="nav-item"><a class="nav-link {% if section == 'documents' %}active{% endif %}" href="{% url 'fgtida:group-documents' group_obj.acronym %}">Documents</a></li>
-<li class="nav-item"><a class="nav-link {% if section == 'charter' %}active{% endif %}" href="{% url 'fgtida:charter' group_obj.acronym %}">Charter</a></li>
-{% if number == 'wg0' %}<li class="nav-item"><a class="nav-link {% if section == 'use-cases' %}active{% endif %}" href="{% url 'fgtida:use-cases' group_obj.acronym %}">Use cases</a></li>{% endif %}
-<li class="nav-item"><a class="nav-link {% if section == 'meetings' %}active{% endif %}" href="{% url 'fgtida:group-meetings' group_obj.acronym %}">Meetings</a></li>
-<li class="nav-item"><a class="nav-link {% if section == 'deliverables' %}active{% endif %}" href="{% url 'fgtida:deliverables' group_obj.acronym %}">Deliverables</a></li>
-<li class="nav-item"><a class="nav-link {% if section == 'members' %}active{% endif %}" href="{% url 'fgtida:members' group_obj.acronym %}">Members</a></li>
-<li class="nav-item"><a class="nav-link {% if section == 'photos' %}active{% endif %}" href="{% url 'fgtida:photos' group_obj.acronym %}">Photos</a></li>
-<li class="nav-item"><a class="nav-link {% if section == 'history' %}active{% endif %}" href="{% url 'fgtida:group-history' group_obj.acronym %}">History</a></li>
+{% load fgtida %}{% group_number group_obj as number %}{% can_manage_group group_obj as can_manage %}
+<header class="fgtida-wg-hero mb-4">
+{% if number %}<div class="fgtida-wg-number" aria-hidden="true">{{ number|upper }}</div>{% endif %}
+<div class="fgtida-wg-heading">
+<p class="fgtida-wg-eyebrow mb-1">FG-TIDA {% if number %}working group{% else %}group{% endif %}</p>
+<h1 class="mb-0">{% if number %}<span class="visually-hidden">{{ number|upper }}: </span>{{ group_obj.name }}{% else %}{{ group_obj|group_label }}{% endif %}{% with acronym=group_obj|group_acronym %}{% if acronym %} <span class="fgtida-wg-acronym">{{ acronym }}</span>{% endif %}{% endwith %}</h1>
+</div>
+</header>
+<nav aria-label="Group sections" class="fgtida-wg-nav mb-4"><ul class="nav flex-wrap">
+<li class="nav-item"><a class="nav-link {% if section == 'about' %}active{% endif %}" {% if section == 'about' %}aria-current="page"{% endif %} href="{% url 'fgtida:group' group_obj.acronym %}">About</a></li>
+<li class="nav-item"><a class="nav-link {% if section == 'documents' %}active{% endif %}" {% if section == 'documents' %}aria-current="page"{% endif %} href="{% url 'fgtida:group-documents' group_obj.acronym %}">Documents</a></li>
+<li class="nav-item"><a class="nav-link {% if section == 'charter' %}active{% endif %}" {% if section == 'charter' %}aria-current="page"{% endif %} href="{% url 'fgtida:charter' group_obj.acronym %}">Charter</a></li>
+{% if number == 'wg0' %}<li class="nav-item"><a class="nav-link {% if section == 'use-cases' %}active{% endif %}" {% if section == 'use-cases' %}aria-current="page"{% endif %} href="{% url 'fgtida:use-cases' group_obj.acronym %}">Use cases</a></li>{% endif %}
+<li class="nav-item"><a class="nav-link {% if section == 'meetings' %}active{% endif %}" {% if section == 'meetings' %}aria-current="page"{% endif %} href="{% url 'fgtida:group-meetings' group_obj.acronym %}">Meetings</a></li>
+<li class="nav-item"><a class="nav-link {% if section == 'deliverables' %}active{% endif %}" {% if section == 'deliverables' %}aria-current="page"{% endif %} href="{% url 'fgtida:deliverables' group_obj.acronym %}">Deliverables</a></li>
+<li class="nav-item"><a class="nav-link {% if section == 'members' %}active{% endif %}" {% if section == 'members' %}aria-current="page"{% endif %} href="{% url 'fgtida:members' group_obj.acronym %}">Members</a></li>
+<li class="nav-item"><a class="nav-link {% if section == 'photos' %}active{% endif %}" {% if section == 'photos' %}aria-current="page"{% endif %} href="{% url 'fgtida:photos' group_obj.acronym %}">Photos</a></li>
+<li class="nav-item"><a class="nav-link {% if section == 'history' %}active{% endif %}" {% if section == 'history' %}aria-current="page"{% endif %} href="{% url 'fgtida:group-history' group_obj.acronym %}">History</a></li>
 {% if group_obj.list_archive %}<li class="nav-item"><a class="nav-link" href="{{ group_obj.list_archive }}">List archive <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a></li>{% endif %}
+{% if can_manage %}<li class="nav-item ms-lg-auto"><a class="nav-link fgtida-wg-manage {% if section == 'manage' %}active{% endif %}" {% if section == 'manage' %}aria-current="page"{% endif %} href="{% url 'fgtida:group-manage' group_obj.acronym %}"><i class="bi bi-sliders" aria-hidden="true"></i> Manage</a></li>{% endif %}
 </ul></nav>
