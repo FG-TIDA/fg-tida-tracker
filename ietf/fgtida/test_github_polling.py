@@ -381,6 +381,25 @@ class PollingDocumentTests(TestCase):
         self.repo.refresh_from_db()
         self.assertFalse(self.repo.enabled)
 
+    def test_each_wg_deliverables_repository_is_followed(self):
+        from .github_discovery import register_deliverables
+        from .github_catalog import eligible
+        WorkingGroupConfiguration.objects.create(group=self.root, number=6, github_account=self.account)
+        client = Mock()
+        client.request.return_value = {'id': 999, 'name': 'deliverables', 'full_name': 'FG-TIDA/deliverables', 'private': False,
+            'html_url': 'https://github.com/FG-TIDA/deliverables', 'default_branch': 'main'}
+        register_deliverables(lambda account: client, False, lambda message: None)
+        self.assertFalse(GitHubRepository.objects.filter(name='deliverables').exists())
+        register_deliverables(lambda account: client, True, lambda message: None)
+        repository = GitHubRepository.objects.get(name='deliverables')
+        self.assertEqual((repository.group, repository.mode, repository.category, repository.paths), (self.root, 'files', 'deliverables', ['*.md']))
+        self.assertTrue(eligible('d1-problem-statement/outline.md', repository.paths))
+        self.assertFalse(eligible('README.md', repository.paths))
+        client.request.reset_mock()
+        register_deliverables(lambda account: client, True, lambda message: None)
+        client.request.assert_not_called()
+        self.assertEqual(GitHubRepository.objects.filter(name='deliverables').count(), 1)
+
     def test_local_audit_is_read_only_and_excludes_user_contacts(self):
         self.store(b'Version: 0.1\nOriginal')
         output = io.StringIO()
