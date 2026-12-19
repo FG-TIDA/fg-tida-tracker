@@ -53,6 +53,16 @@ class Command(BaseCommand):
                 # Existing mappings can still update if one discovery request fails.
                 self.stderr.write('Discovery was incomplete. Check registered WG organizations and public API access, then retry --discover.')
                 discovery_failed = True
+        if not options['repository'] and not options.get('new_only'):
+            # Each WG's `deliverables` repository is followed without manual registration.
+            from ietf.fgtida.github_discovery import register_deliverables
+            try:
+                register_deliverables(client_for, options['apply'], self.stdout.write)
+            except GitHubRateLimit as error:
+                raise CommandError('; '.join(error.messages)) from None
+            except Exception:
+                self.stderr.write('Checking the WG deliverables repositories was incomplete; registered repositories are still updated.')
+                discovery_failed = True
         records = GitHubRepository.objects.filter(enabled=True, account__enabled=True).select_related('account','group').order_by(F('last_sync').asc(nulls_first=True), 'pk')
         if options['repository']:
             owner, separator, name = options['repository'].partition('/')
