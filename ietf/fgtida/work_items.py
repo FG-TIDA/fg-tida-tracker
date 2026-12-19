@@ -9,11 +9,15 @@ from ietf.doc.models import Document, State, DocEvent
 from . import core
 from .models import WorkItem, WorkItemRelease, GitHubJob
 
+# The published FG-TIDA workflow: Submitted, then Incubated (plenary dispatch to
+# NWI for Incubation) or Under review (adopted by a working group), then
+# Published; Rejected is final. Draft and Approved remain for older records.
 TRANSITIONS = {
-    'submitted': {'draft', 'rejected', 'withdrawn'},
+    'submitted': {'incubated', 'review', 'rejected', 'withdrawn'},
+    'incubated': {'submitted', 'review', 'rejected', 'withdrawn'},
     'draft': {'review', 'withdrawn'},
-    'review': {'draft', 'published', 'withdrawn'},
-    'approved': {'draft', 'review', 'published', 'withdrawn'},  # Legacy editor-approved records.
+    'review': {'published', 'withdrawn'},
+    'approved': {'review', 'published', 'withdrawn'},
     'published': {'withdrawn'}, 'rejected': {'withdrawn'}, 'withdrawn': set(),
 }
 
@@ -60,7 +64,7 @@ def receive_build(repository, manifest, pdf, source_archive=None):
     from .github_versions import validate_archive_label
     validate_archive_label(document)
     if state_of(document) not in {'draft', 'review'}:
-        raise ValidationError('Builds are accepted only while Draft or Under review.')
+        raise ValidationError('Builds are accepted only while Under review.')
     sha = manifest.get('commit', '')
     if not re.fullmatch(r'[0-9a-f]{40}', sha):
         raise ValidationError('A full Git commit SHA is required.')

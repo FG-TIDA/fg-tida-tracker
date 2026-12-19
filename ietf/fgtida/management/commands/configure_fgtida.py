@@ -51,7 +51,13 @@ class Command(BaseCommand):
         for slug, label in TYPE_LABELS:
             DocTypeName.objects.update_or_create(slug=slug, defaults={'name': label})
             kind, _ = StateType.objects.get_or_create(slug=slug, defaults={'label': 'Document state'})
-            states = ([('active', 'Active'), ('deleted', 'Deleted')] if slug != 'tida' else []) + [
+            if slug == 'tida':
+                # The published contribution workflow; Draft and Approved only for older records.
+                from ietf.fgtida.workflow import WORK_ITEM_STATES
+                for order, (code, label, used) in enumerate(WORK_ITEM_STATES):
+                    State.objects.update_or_create(type=kind, slug=code, defaults={'name': label, 'used': used, 'order': order})
+                continue
+            states = [('active', 'Active'), ('deleted', 'Deleted'),
                 ('submitted', 'Submitted'), ('draft', 'Draft'), ('review', 'Under review'),
                 ('approved', 'Approved'), ('published', 'Published'), ('withdrawn', 'Withdrawn'), ('rejected', 'Rejected')]
             for order, (code, label) in enumerate(states):

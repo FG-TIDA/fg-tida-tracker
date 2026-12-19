@@ -1230,7 +1230,7 @@ class NativeDatatrackerTests(TestCase):
         doc = self.create_doc()
         values = self.admin_payload(f'/admin/doc/document/{doc.pk}/change/', {
             'name': doc.name, 'title': doc.title, 'type': 'tida', 'group': self.root.pk,
-            'abstract': doc.abstract, 'lifecycle_state': State.objects.get(type_id='tida', slug='approved').pk,
+            'abstract': doc.abstract, 'lifecycle_state': State.objects.get(type_id='tida', slug='review').pk,
             'comment_about_changes': 'Approved second revision',
             'upload': SimpleUploadedFile('identity.txt', b'Second native revision'), '_save': 'Save',
         })
@@ -1238,7 +1238,7 @@ class NativeDatatrackerTests(TestCase):
         self.assertEqual(response.status_code, 302)
         doc.refresh_from_db()
         self.assertEqual(doc.rev, '01')
-        self.assertEqual(doc.get_state_slug('tida'), 'approved')
+        self.assertEqual(doc.get_state_slug('tida'), 'review')
         old = self.client.get('/doc/fg-tida-native-test/download/00/')
         self.assertEqual(b''.join(old.streaming_content), b'Native Datatracker document content')
 
@@ -1348,7 +1348,7 @@ class NativeDatatrackerTests(TestCase):
         doc = self.create_doc()
         values = self.admin_payload(f'/admin/doc/document/{doc.pk}/change/', {'name': doc.name, 'title': doc.title,
             'type': 'tida', 'group': self.root.pk, 'abstract': doc.abstract, 'catalogued': '',
-            'lifecycle_state': State.objects.get(type_id='tida', slug='draft').pk,
+            'lifecycle_state': State.objects.get(type_id='tida', slug='review').pk,
             'comment_about_changes': 'Exclude support record', '_save': 'Save'})
         self.assertEqual(self.client.post(f'/admin/doc/document/{doc.pk}/change/', values).status_code, 302)
         self.assertEqual(self.client.get(f'/doc/{doc.name}/').status_code, 404)

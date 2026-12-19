@@ -32,7 +32,7 @@ from .training import TrainingVideoAdmin
 from .models import TrainingCategory, TrainingVideo
 from django.contrib.auth.models import User
 from ietf.ietfauth.admin import CustomUserAdmin
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from django.utils import timezone
 from django.urls import reverse, NoReverseMatch
 from django.shortcuts import redirect
@@ -204,6 +204,10 @@ class ContributionReviewForm(forms.ModelForm):
     decision = forms.ChoiceField(required=False, choices=[('','Save review note'),('adopt','Adopt into a working group'),('reject','Reject proposal')])
     adopt_into = forms.ModelChoiceField(queryset=Group.objects.filter(parent__acronym='tida',type_id='wg').exclude(state_id='conclude'),required=False,
         help_text='For an Incubation submission, create the new WG and its numbered GitHub configuration first, then select it here.')
+    tracked_github = forms.CharField(required=False, max_length=500, label='GitHub repository to follow',
+        help_text='Link of the GitHub repository (its src/doc/index.rst on main is used) or of the document file '
+                  '(…/blob/BRANCH/PATH). The scheduled synchronization then updates this contribution\'s document from it '
+                  'whenever the file states a newer version. Leave empty to keep the current source.')
 
     class Meta:
         model=Contribution
@@ -231,6 +235,15 @@ class ContributionReviewForm(forms.ModelForm):
             if number is None or not 1 <= number <= count:
                 raise ValidationError(f'Choose a position from 1 to {count}.')
         return number
+
+    def clean_tracked_github(self):
+        value = (self.cleaned_data.get('tracked_github') or '').strip()
+        if value:
+            if not self.instance.document_id:
+                raise ValidationError('This contribution has no tracker document yet. Adopt or publish it first.')
+            from .tracked_sources import check_document_link
+            check_document_link(self.instance.document, value)
+        return value
 
     def clean(self):
         values=super().clean()
@@ -279,8 +292,8 @@ class ContributionAdmin(admin.ModelAdmin):
     search_fields = ['title', 'submitter__username', 'contact_name', 'contact_email', 'contact_affiliation', 'meeting__number', 'meeting__title']
     fields = ['reference', 'sequence_number', 'title', 'submitter', 'contact_name', 'contact_email', 'contact_affiliation', 'group', 'meeting', 'abstract', 'submitted_file', 'source_details', 'submission_method', 'source_commit',
               'source_folder', 'entry_document', 'conversion_verified_at', 'conversion_verified_by', 'verify_conversion', 'created',
-              'status', 'duplicate_of', 'revision_link', 'review_note', 'decision', 'adopt_into', 'draft_repository_url', 'reviewed_by', 'reviewed_at', 'document', 'notifications_queued']
-    readonly_fields = [field for field in fields if field not in {'sequence_number','review_note','decision','adopt_into', 'verify_conversion', 'submitter', 'contact_name', 'contact_email', 'contact_affiliation', 'meeting'}]
+              'status', 'duplicate_of', 'revision_link', 'review_note', 'decision', 'adopt_into', 'draft_repository_url', 'github_tracking', 'tracked_github', 'reviewed_by', 'reviewed_at', 'document', 'notifications_queued']
+    readonly_fields = [field for field in fields if field not in {'sequence_number','review_note','decision','adopt_into', 'verify_conversion', 'submitter', 'contact_name', 'contact_email', 'contact_affiliation', 'meeting', 'tracked_github'}]
     actions = ['accept_contributions', 'reject_contributions', 'convert_word_contributions', 'rebuild_word_packages', 'complete_source_packages']
     ordering = ['number_prefix', 'sequence_number', 'pk']
 
@@ -291,6 +304,16 @@ class ContributionAdmin(admin.ModelAdmin):
         if not (request.user.has_perm('fgtida.change_contribution') and request.user.has_perm('doc.change_document')):
             fields = [field for field in fields if field != 'revision_link']
         return fields
+
+    @admin.display(description='Followed GitHub source')
+    def github_tracking(self, obj):
+        if not obj.document_id:
+            return 'No tracker document yet.'
+        sources = [source for source in obj.document.github_sources.select_related('repository') if source.sync_mode == 'automatic']
+        if not sources:
+            return 'None. Updates come only from the tracker.'
+        return format_html_join('', '<div><a href="{}">{}</a> · {}</div>', ((source.source_url or source.repository.url, source.source_url or source.repository.full_name,
+            f'last checked {source.last_sync:%Y-%m-%d %H:%M}' if source.last_sync else 'waiting for the first check') for source in sources))
 
     @admin.display(description='Submit a revision')
     def revision_link(self, obj):
@@ -342,6 +365,11 @@ class ContributionAdmin(admin.ModelAdmin):
             accept(obj.pk,request.user,form.cleaned_data.get('adopt_into'))
         elif form.cleaned_data.get('decision')=='reject':
             reject(obj.pk,request.user)
+        if form.cleaned_data.get('tracked_github'):
+            # After any adoption, which hands the document over to the WG's sources.
+            from .tracked_sources import track_document
+            obj.refresh_from_db(fields=['document'])
+            track_document(obj.document, form.cleaned_data['tracked_github'], request.user)
 
     @admin.display(description='Contribution number')
     def reference(self, obj):
@@ -396,7 +424,7 @@ class ContributionAdmin(admin.ModelAdmin):
                 accept(item.pk, request.user)
             except ValidationError as error:
                 self.message_user(request,'; '.join(error.messages),level='error')
-        self.message_user(request, 'Eligible proposals adopted as Draft. Repository creation remains queued until GitHub is configured.')
+        self.message_user(request, 'Eligible proposals adopted: Under review. Repository creation remains queued until GitHub is configured.')
 
     @admin.action(description='Reject selected pending contributions', permissions=['change'])
     def reject_contributions(self, request, queryset):

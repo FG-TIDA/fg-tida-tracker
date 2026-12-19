@@ -18,10 +18,14 @@ SESSION_STATES = {
     'deleted': ('Deleted', 'secondary'),
 }
 CANCELLED = {'canceled', 'canceledpa'}
-DOCUMENT_COLORS = {'submitted': 'info', 'draft': 'secondary', 'review': 'warning',
+DOCUMENT_COLORS = {'submitted': 'info', 'incubated': 'primary', 'draft': 'secondary', 'review': 'warning',
     'approved': 'success', 'published': 'success', 'withdrawn': 'danger',
     'active': 'info', 'deleted': 'secondary', 'rejected':'danger'}
 RECENT_DAYS = 14
+# Work item states of the published FG-TIDA workflow, in order; (slug, label, in use).
+WORK_ITEM_STATES = [('submitted', 'Submitted', True), ('incubated', 'Incubated', True), ('review', 'Under review', True),
+    ('published', 'Published', True), ('rejected', 'Rejected', True), ('withdrawn', 'Withdrawn', True),
+    ('draft', 'Draft', False), ('approved', 'Approved', False)]
 
 
 def session_status(session):
