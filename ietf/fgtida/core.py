@@ -155,6 +155,16 @@ def save_document(doc, actor, note, data=None, filename=None, state=None, sessio
     return doc
 
 
+def can_mark_incubated(user):
+    """Administrators, or a chair/co-chair of any working group (not editors)."""
+    if not getattr(user, 'is_authenticated', False):
+        return False
+    if user.is_superuser or user.has_perm('group.change_group'):
+        return True
+    from ietf.group.models import Role
+    return Role.objects.filter(group__type_id='wg', person__user=user, name_id__in=['chair', 'cochair']).exists()
+
+
 def can_manage_group(user, group):
     """Administrators, or a chair/co-chair/editor of this working group."""
     if not getattr(user, 'is_authenticated', False) or group is None or group.type_id != 'wg':

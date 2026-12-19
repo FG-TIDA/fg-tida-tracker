@@ -131,6 +131,19 @@ def move_from_incubation(group, contribution_pk, user):
 
 
 @transaction.atomic
+def mark_incubated(contribution_pk, user):
+    """Record the plenary's dispatch of a Submitted item to the incubation queue."""
+    if not core.can_mark_incubated(user):
+        raise Http404
+    item = get_object_or_404(Contribution.objects.select_for_update().select_related('document'), pk=contribution_pk,
+                             group__acronym='incubation', duplicate_of__isnull=True, document__isnull=False)
+    if item.document.group.acronym != 'incubation' or state_of(item.document) != 'submitted':
+        raise ValidationError('Only Submitted contributions in NWI for Incubation can be marked Incubated.')
+    transition(item.document, 'incubated', core.actor_for(user), 'Incubated: placed in the incubation queue.')
+    return item
+
+
+@transaction.atomic
 def move_to_incubation(group, contribution_pk, user):
     """Return a contribution this group has not adopted to the NWI for Incubation stream."""
     item = get_object_or_404(Contribution.objects.select_for_update(), pk=contribution_pk, group=group,
@@ -171,6 +184,9 @@ def manage(request, acronym):
             elif action == 'move':
                 item = move_from_incubation(group, request.POST.get('contribution'), request.user)
                 messages.success(request, f'“{item.title}” moved to this working group.')
+            elif action == 'incubate':
+                item = mark_incubated(request.POST.get('contribution'), request.user)
+                messages.success(request, f'“{item.title}” is now Incubated.')
             elif action == 'to_incubation':
                 item = move_to_incubation(group, request.POST.get('contribution'), request.user)
                 messages.success(request, f'“{item.title}” moved to NWI for Incubation.')
@@ -214,7 +230,12 @@ def manage(request, acronym):
         candidates = (Person.objects.filter(user__is_active=True).exclude(pk__in=members.values('person_id'))
             .filter(Q(name__icontains=people_query) | Q(email__address__icontains=people_query)).distinct().order_by('name')[:20])
     sources = GitHubRepository.objects.filter(group=group, category='deliverables').select_related('account').order_by('name')
+    incubated = list(incubated)
+    for item in incubated:
+        item.state_slug = state_of(item.document) if item.document_id else 'submitted'
+        item.state_label = 'Incubated' if item.state_slug == 'incubated' else 'Submitted'
     return render(request, 'fgtida/group_manage.html', {
-        'group': group, 'group_obj': group, 'section': 'manage', 'pending': pending, 'incubated': incubated, 'page': page, 'rows': rows,
+        'group': group, 'group_obj': group, 'section': 'manage', 'pending': pending, 'incubated': incubated,
+        'can_incubate': core.can_mark_incubated(request.user), 'page': page, 'rows': rows,
         'query': query, 'queryargs': urlencode({'q': query, 'people': people_query}), 'members': members, 'candidates': candidates, 'people_query': people_query,
         'sources': sources, 'organizations': [account.organization for account in allowed_accounts(group)]})

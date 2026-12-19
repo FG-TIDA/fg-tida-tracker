@@ -215,3 +215,27 @@ class PublishedWorkflowTests(IncubationAndSourcesTests):
         doc.refresh_from_db()
         self.assertEqual(state_of(doc), 'review')
         self.assertEqual(Contribution.objects.get(pk=item.pk).get_status_display(), 'Adopted (Under review)')
+
+
+@override_settings(FGTIDA_REQUIRE_ADMIN_MFA=False, FGTIDA_MAIL_ENABLED=False)
+class IncubatedByChairsTests(IncubationAndSourcesTests):
+    def test_only_chairs_and_admins_mark_incubated(self):
+        incubation = Group.objects.get(acronym='incubation')
+        doc = self.document('nwi-idea', incubation, 'submitted')
+        item = self.contribution(incubation, doc)
+        editor = self.make_user('wg2-only-editor')
+        person = core.actor_for(editor)
+        Role.objects.create(group=self.wg2, person=person, email=person.email(), name_id='editor')
+        self.client.force_login(editor)
+        wg2_url = reverse('fgtida:group-manage', args=['tidawg2'])
+        self.assertNotContains(self.client.get(wg2_url), 'Mark Incubated')
+        self.assertEqual(self.client.post(wg2_url, {'action': 'incubate', 'contribution': item.pk}).status_code, 404)
+        self.assertEqual(state_of(doc), 'submitted')
+        chair = self.make_user('wg2-chair')
+        person = core.actor_for(chair)
+        Role.objects.create(group=self.wg2, person=person, email=person.email(), name_id='chair')
+        self.client.force_login(chair)
+        self.assertContains(self.client.get(wg2_url), 'Mark Incubated')
+        self.client.post(wg2_url, {'action': 'incubate', 'contribution': item.pk})
+        self.assertEqual(state_of(doc), 'incubated')
+        self.assertEqual(Group.objects.get(pk=doc.group_id), incubation)
