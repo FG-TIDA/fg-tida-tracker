@@ -61,6 +61,10 @@ RUN apt-mark manual libpq5 \
 RUN python -m pip check \
     && python -m pip uninstall -y pip \
     && python -c "import pathlib, shutil, sysconfig; p=pathlib.Path(sysconfig.get_path('stdlib'))/'ensurepip'; assert str(p).startswith('/usr/local/lib/python3.12/'); shutil.rmtree(p)"
+# File parsers start a fresh, CPU-limited Python process per upload. Ship compiled
+# modules so that budget is spent on the file, not on recompiling the application.
+RUN python -m compileall -q -j 0 ietf \
+    && python -m compileall -q -j 0 -x '/(site-packages|test|lib2to3)/' /usr/local/lib/python3.12
 ENV XDG_CACHE_HOME=/tmp/cache
 USER tracker
 EXPOSE 8000
