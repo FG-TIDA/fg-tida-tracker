@@ -8,6 +8,8 @@ class FgTidaConfig(AppConfig):
     def ready(self):
         from .admin import configure_admin
         configure_admin()
+        from .security_events import connect as connect_security_events
+        connect_security_events()
         from django.db.models.signals import post_delete, pre_delete, pre_save
         from ietf.group.models import Group, notify_rfceditor_of_group_name_change
         # The inherited RFC Editor notification is not part of FG-TIDA's workflow.

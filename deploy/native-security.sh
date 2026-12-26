@@ -2,14 +2,16 @@
 # Build security-fixed Debian sources against stable Debian, never sid binaries.
 set -eu
 export DEBIAN_FRONTEND=noninteractive
-printf '%s\n' 'deb-src http://deb.debian.org/debian sid main' > /etc/apt/sources.list.d/security-source.list
+# A dated snapshot keeps these exact, signature-checked versions available after
+# sid moves on. Move the date forward when raising a version.
+printf '%s\n' 'deb-src [check-valid-until=no] http://snapshot.debian.org/archive/debian/20261224T000000Z sid main' > /etc/apt/sources.list.d/security-source.list
 apt-get update
 apt-get install -y --no-install-recommends build-essential dpkg-dev ca-certificates curl
-apt-get build-dep -y --no-install-recommends expat=2.10.0-1 zlib=1:1.3.dfsg+really1.3.2-4
+apt-get build-dep -y --no-install-recommends expat=2.11.0-2 zlib=1:1.3.dfsg+really1.3.2-4
 mkdir -p /sources /out/packages
 cd /sources
-apt-get source --only-source expat=2.10.0-1 zlib=1:1.3.dfsg+really1.3.2-4
-cd /sources/expat-2.10.0
+apt-get source --only-source expat=2.11.0-2 zlib=1:1.3.dfsg+really1.3.2-4
+cd /sources/expat-2.11.0
 dpkg-buildpackage -b -uc -us -j2
 cd /sources/zlib-1.3.dfsg+really1.3.2
 dpkg-buildpackage -b -uc -us -j2
@@ -23,4 +25,4 @@ curl -fsSLO "https://www.python.org/ftp/python/${PYTHON_VERSION}/Python-${PYTHON
 echo "${PYTHON_SHA256}  Python-${PYTHON_VERSION}.tar.xz" | sha256sum -c -
 tar -xf "Python-${PYTHON_VERSION}.tar.xz"
 python /build/rebuild_pyexpat.py "/sources/Python-${PYTHON_VERSION}" /out
-PYTHONPATH=/out python -c "import pyexpat; assert pyexpat.version_info >= (2, 10, 0); p=pyexpat.ParserCreate(); p.Parse('<root>safe</root>', True); print(pyexpat.EXPAT_VERSION)"
+PYTHONPATH=/out python -c "import pyexpat; assert pyexpat.version_info >= (2, 11, 0); p=pyexpat.ParserCreate(); p.Parse('<root>safe</root>', True); print(pyexpat.EXPAT_VERSION)"

@@ -24,6 +24,10 @@
 **/*.pem
 **/*.p8
 **/*.ppk
+/ssh_key
+/ssh_key.pub
+**/id_rsa*
+**/id_ed25519*
 /ietf/static/dist
 /ietf/static/dist-neue
 /ietf/secr/static/dist

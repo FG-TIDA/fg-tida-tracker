@@ -62,6 +62,14 @@ def participants(request, num, list_type=None):
     return participant_list(request, num, list_type=list_type)
 
 
+def security_contact(request):
+    """RFC 9116: where to report a vulnerability."""
+    from datetime import datetime, timedelta, timezone as utc
+    expires = (datetime.now(utc.utc) + timedelta(days=180)).strftime('%Y-%m-%dT00:00:00Z')
+    return HttpResponse(f'Contact: mailto:tsbfgtida@itu.int\nExpires: {expires}\nPreferred-Languages: en, fr\n',
+                        content_type='text/plain; charset=utf-8')
+
+
 def database_access(request):
     from django.conf import settings
     if not settings.DEBUG:

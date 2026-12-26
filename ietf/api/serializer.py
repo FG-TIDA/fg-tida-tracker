@@ -100,7 +100,7 @@ class AdminJsonSerializer(Serializer):
         qi = options.get('query_info', '').encode('utf-8')
         if len(list(queryset)) == 1:
             obj = queryset[0]
-            key = 'json:%s:%s' % (hashlib.md5(qi).hexdigest(), unique_obj_name(obj))
+            key = 'json:%s:%s' % (hashlib.md5(qi, usedforsecurity=False).hexdigest(), unique_obj_name(obj))
             is_cached = cache.get(model_top_level_cache_key(obj)) is True
             if is_cached:
                 value = cached_get(key, lambda: super(AdminJsonSerializer, self).serialize(queryset, **options))

@@ -1486,7 +1486,7 @@ class FloorPlanForm(forms.ModelForm):
                 extract_text(upload.read(MAX_BYTES + 1), upload.name)
             elif suffix in {'.png', '.jpg', '.jpeg'}:
                 from PIL import Image
-                Image.open(upload).verify()
+                Image.open(upload, formats=('PNG', 'JPEG')).verify()
                 from .file_safety import validate_file
                 upload.seek(0)
                 validate_file(upload.read(MAX_BYTES + 1), upload.name)

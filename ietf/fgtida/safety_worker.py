@@ -48,7 +48,7 @@ def inspect(data, kind):
                     raise ValueError('External SVG content')
     elif kind in {'png', 'jpg', 'jpeg', 'gif'}:
         from PIL import Image
-        with Image.open(io.BytesIO(data)) as image:
+        with Image.open(io.BytesIO(data), formats=('PNG', 'JPEG', 'GIF', 'WEBP')) as image:
             if image.width * image.height > 25000000:
                 raise ValueError('Image too large')
             image.verify()

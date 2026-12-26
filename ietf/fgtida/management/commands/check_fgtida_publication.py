@@ -55,8 +55,8 @@ class Command(BaseCommand):
             failures.append('Wildcard hostnames are enabled.')
         if not all([settings.SECURE_SSL_REDIRECT, settings.SESSION_COOKIE_SECURE, settings.CSRF_COOKIE_SECURE]):
             failures.append('HTTPS redirect and secure cookies must be enabled.')
-        if django.VERSION < (5, 2, 18):
-            failures.append('Django must be at least the patched 5.2.18 release.')
+        if django.VERSION < (5, 2, 20):
+            failures.append('Django must be at least the patched 5.2.20 release.')
         if getattr(settings, 'USING_DEBUG_EMAIL_SERVER', False):
             failures.append('Debug email is enabled.')
         if not getattr(settings, 'FGTIDA_MAIL_ENABLED', False) and not options['allow_deferred_smtp']:
