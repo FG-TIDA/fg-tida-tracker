@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim@sha256:c86ecead9e55a5210ac1727de38a4ca840bf03dcaf34dc9749addbf383b1920c AS frontend
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS frontend
 WORKDIR /build
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
@@ -10,15 +10,15 @@ COPY ietf/static ./ietf/static
 COPY ietf/secr/static ./ietf/secr/static
 RUN npm run build && npm run legacy:build
 
-FROM python:3.12-slim-trixie@sha256:b18b261e1b4974b4f321451ad5251ded85abb22c2b8b262da527dda1d031ab30 AS native-security
+FROM python:3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS native-security
 COPY deploy/native-security.sh deploy/rebuild_pyexpat.py /build/
 RUN sh /build/native-security.sh
-RUN make -C /sources/expat-2.10.0/build check
+RUN make -C /sources/expat-2.11.0/build check
 RUN dpkg -i /out/packages/zlib1g_*.deb \
     && PYTHONPATH=/out:/sources/Python-${PYTHON_VERSION}/Lib python -m unittest \
        test.test_pyexpat test.test_xml_etree test.test_zlib test.test_gzip
 
-FROM python:3.12-slim-trixie@sha256:b18b261e1b4974b4f321451ad5251ded85abb22c2b8b262da527dda1d031ab30
+FROM python:3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DJANGO_SETTINGS_MODULE=ietf.settings FGTIDA_RELEASE_VERSION=1.0.0-fgtida
 WORKDIR /app
 COPY --from=native-security /out/packages/ /tmp/security-packages/
@@ -61,6 +61,10 @@ RUN apt-mark manual libpq5 \
 RUN python -m pip check \
     && python -m pip uninstall -y pip \
     && python -c "import pathlib, shutil, sysconfig; p=pathlib.Path(sysconfig.get_path('stdlib'))/'ensurepip'; assert str(p).startswith('/usr/local/lib/python3.12/'); shutil.rmtree(p)"
+# File parsers start a fresh, CPU-limited Python process per upload. Ship compiled
+# modules so that budget is spent on the file, not on recompiling the application.
+RUN python -m compileall -q -j 0 ietf \
+    && python -m compileall -q -j 0 -x '/(site-packages|test|lib2to3)/' /usr/local/lib/python3.12
 ENV XDG_CACHE_HOME=/tmp/cache
 USER tracker
 EXPOSE 8000

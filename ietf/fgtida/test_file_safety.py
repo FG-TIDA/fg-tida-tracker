@@ -62,11 +62,12 @@ class ScannerProtocolTests(SimpleTestCase):
 
     def test_structural_validator_rejects_active_pdf_and_macro_spoof(self):
         from pypdf import PdfWriter
+        from pypdf.actions import JavaScript
         from .source_packages import pack
         pdf = io.BytesIO()
         writer = PdfWriter()
         writer.add_blank_page(width=100, height=100)
-        writer.add_js('app.alert("unsafe");')
+        writer.add_open_action(JavaScript('app.alert("unsafe");'))
         writer.write(pdf)
         with self.assertRaises(ValidationError):
             inspect_file(pdf.getvalue(), 'pdf')

@@ -59,6 +59,7 @@ urlpatterns = [
     path('submit/<int:pk>/verify/', contributions.verify_conversion, name='contribution-verify'),
     path('submit/<int:pk>/assets/<path:path>', contributions.asset, name='contribution-asset'),
     path('', views.home, name='home'),
+    path('.well-known/security.txt', views.security_contact, name='security-contact'),
     path('accounts/settings/', views.preferences, name='preferences'),
     path('doc/', views.search, name='documents'),
     path('training/', training.training, name='training'),

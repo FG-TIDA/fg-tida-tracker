@@ -50,6 +50,10 @@ datatracker.sublime-workspace
 *.pem
 *.p8
 *.ppk
+/ssh_key
+/ssh_key.pub
+id_rsa*
+id_ed25519*
 /security-reports/
 /dev/retired-tida-catalog/data.json
 *.swp

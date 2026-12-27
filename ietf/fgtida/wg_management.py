@@ -163,6 +163,14 @@ def move_to_incubation(group, contribution_pk, user):
     return item
 
 
+def posted_id(request, name):
+    """Return a record id sent by the form; anything else is an unknown record."""
+    value = request.POST.get(name, '')
+    if not (value.isascii() and value.isdigit() and len(value) <= 18):
+        raise Http404
+    return int(value)
+
+
 @login_required
 @require_http_methods(['GET', 'POST'])
 def manage(request, acronym):
@@ -173,7 +181,7 @@ def manage(request, acronym):
         action = request.POST.get('action')
         try:
             if action in {'adopt', 'reject'}:
-                item = get_object_or_404(Contribution, pk=request.POST.get('contribution'), group=group,
+                item = get_object_or_404(Contribution, pk=posted_id(request, 'contribution'), group=group,
                                          status='pending', duplicate_of__isnull=True)
                 from . import contributions
                 if action == 'adopt':
@@ -182,24 +190,24 @@ def manage(request, acronym):
                     contributions.reject(item.pk, request.user)
                 messages.success(request, f'“{item.title}” {"adopted" if action == "adopt" else "rejected"}.')
             elif action == 'move':
-                item = move_from_incubation(group, request.POST.get('contribution'), request.user)
+                item = move_from_incubation(group, posted_id(request, 'contribution'), request.user)
                 messages.success(request, f'“{item.title}” moved to this working group.')
             elif action == 'incubate':
-                item = mark_incubated(request.POST.get('contribution'), request.user)
+                item = mark_incubated(posted_id(request, 'contribution'), request.user)
                 messages.success(request, f'“{item.title}” is now Incubated.')
             elif action == 'to_incubation':
-                item = move_to_incubation(group, request.POST.get('contribution'), request.user)
+                item = move_to_incubation(group, posted_id(request, 'contribution'), request.user)
                 messages.success(request, f'“{item.title}” moved to NWI for Incubation.')
             elif action == 'state':
-                document = change_state(group, request.POST.get('document'), request.POST.get('state'), request.user)
+                document = change_state(group, posted_id(request, 'document'), request.POST.get('state'), request.user)
                 messages.success(request, f'Status of “{document.title}” updated.')
             elif action == 'deliverable':
                 created = link_deliverable(group, request.POST.get('url', ''), request.user)
                 messages.success(request, 'Deliverable linked. ' + ('It is checked now and then every two hours.' if created else 'Added to the tracked repository.'))
             elif action in {'add_member', 'remove_member'}:
                 messages.success(request, change_membership(group, request.user,
-                    add=request.POST.get('person') if action == 'add_member' else None,
-                    remove=request.POST.get('role') if action == 'remove_member' else None))
+                    add=posted_id(request, 'person') if action == 'add_member' else None,
+                    remove=posted_id(request, 'role') if action == 'remove_member' else None))
             else:
                 raise Http404
         except ValidationError as error:

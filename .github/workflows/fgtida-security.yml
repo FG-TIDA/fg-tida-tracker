@@ -4,13 +4,15 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '41 4 * * 2'
 permissions:
   contents: read
 jobs:
   tracked-source-secrets:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Export tracked source only
@@ -20,3 +22,53 @@ jobs:
       - name: Scan source with reviewed fixture fingerprints
         run: |
           docker run --rm -w /repo -v "$RUNNER_TEMP/release-source:/repo:ro" ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f dir /repo --redact --exit-code 1
+
+  known-vulnerabilities:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - name: Python packages installed in production
+        # CVE-2026-137940 has no fixed release and only affects ImageMath, which
+        # this project does not use. Remove the exception once Pillow is fixed.
+        run: |
+          python -m pip install pip-audit==2.10.1
+          python -m pip_audit --no-deps --disable-pip --desc off \
+            --ignore-vuln CVE-2026-137940 --ignore-vuln GHSA-rr9w-vmjp-9cg9 \
+            -r deploy/requirements-runtime.lock -r deploy/requirements-production-extra.txt
+      - name: Browser packages shipped to visitors
+        run: npm audit --omit=dev --package-lock-only --audit-level=moderate
+
+  production-image:
+    # Slow, so weekly, on request, and whenever the image definition changes.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check whether the image changed
+        id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = schedule ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] \
+             || ! git diff --quiet "$BASE" HEAD -- deploy; then
+            echo "build=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build
+        if: steps.scope.outputs.build == 'yes'
+        run: docker build -f deploy/Dockerfile -t release-check:local .
+      - name: Scan for fixable high and critical vulnerabilities
+        if: steps.scope.outputs.build == 'yes'
+        run: |
+          docker save release-check:local -o "$RUNNER_TEMP/image.tar"
+          docker run --rm -v "$RUNNER_TEMP/image.tar:/image.tar:ro" \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --input /image.tar --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
