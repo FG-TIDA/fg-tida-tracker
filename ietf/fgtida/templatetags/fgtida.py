@@ -181,7 +181,7 @@ def rich_text(value, source_url=''):
         if line.lstrip().startswith(('```','~~~')):
             fenced=not fenced
         if (not fenced and index+1<len(lines) and '|' in line
-                and re.fullmatch(r'\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?\s*',lines[index+1])
+                and re.fullmatch(r'\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)+(?:\|\s*)?',lines[index+1])
                 and normalized and normalized[-1].strip()):
             normalized.append('')
         if not fenced:

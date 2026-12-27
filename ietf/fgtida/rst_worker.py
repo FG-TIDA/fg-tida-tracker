@@ -43,7 +43,7 @@ def main():
     for name in ('mermaid', 'graphviz', 'uml', 'plantuml', 'drawio'):
         directives.register_directive(name, Diagram)
     def reference_role(name, rawtext, text, lineno, inliner, options=None, content=None):
-        match = re.fullmatch(r'(.+?)\s*<([^>]+)>', text)
+        match = re.fullmatch(r'(.+?)(?<!\s)\s*<([^<>]+)>', text)
         title, target = match.groups() if match else (text, text)
         return [nodes.reference(rawtext, title, refuri='#'+nodes.make_id(target))], []
     roles.register_local_role('ref', reference_role)

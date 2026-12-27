@@ -13,7 +13,8 @@ FIELD = re.compile(
     r'(?::\s*\**\s*(?P<value>.*))?$', re.IGNORECASE,
 )
 RST_FIELD = re.compile(rf'^\s*:(?P<label>{FIELDS}):\s*(?P<value>.*)$', re.IGNORECASE)
-EMAIL = re.compile(r'[\w.!#$%&\x27*+/=?^_`{|}~-]+@[\w.-]+\.[a-z]{2,}', re.IGNORECASE)
+# An address has at most 64 characters before the @ (RFC 5321).
+EMAIL = re.compile(r'[\w.!#$%&\x27*+/=?^_`{|}~-]{1,64}@[\w.-]+\.[a-z]{2,}', re.IGNORECASE)
 
 ORG_ROLE = re.compile(r'\b(?:university|institute|lab|laboratory|group|groupe|company|corporation|technologies|services|solutions|consulting|LLC|Ltd|GmbH|Inc|chair|expert|MBA|MSc|PhD|director|fellow|independent|individual|authority|commission|centre|center|forum|foundation|section|invited|program|committee)\b', re.I)
 
@@ -36,14 +37,14 @@ def proposer_credits(value):
             if not organizations:
                 organizations.append(row)
             continue
-        paired = re.fullmatch(r'(.+?)\s*\(([^()]+)\)(?:[.,;]\s+.*)?', row)
+        paired = re.fullmatch(r'(.+?)(?<!\s)\s*\(([^()]+)\)(?:[.,;]\s+.*)?', row)
         if paired:
             possible = source_credit_list(paired[1])
             if len(possible) == 1 or all(person_line(name) for name in possible):
                 names.extend(plain_value(name) for name in possible if plain_value(name))
                 organizations.append(plain_value(paired[2]))
                 continue
-        slash = re.split(r'\s*/\s*|\s+[-–—]\s+', row, maxsplit=1)
+        slash = re.split(r'(?<!\s)\s*/\s*|(?<!\s)\s+[-–—]\s+', row, maxsplit=1)
         if len(slash) == 2 and all(person_line(name) for name in source_credit_list(slash[0])):
             names.extend(plain_value(name) for name in source_credit_list(slash[0]) if plain_value(name))
             organizations.append(plain_value(slash[1]))
@@ -70,7 +71,7 @@ def proposer_credits(value):
 
 
 def plain_value(value, max_length=350):
-    value = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', value)
+    value = re.sub(r'\[([^\[\]]+)\]\([^)\[]+\)', r'\1', value)
     value = EMAIL.sub('', value).strip(' \t|*_.,;–—-\u200b\u200c\u200d\ufeff')
     value = re.sub(r'<\s*>|\(\s*\)', '', value).strip()
     if not re.search(r'[^\W\d_]', value, re.UNICODE):
@@ -87,14 +88,23 @@ def plain_value(value, max_length=350):
     return value[:max_length] if max_length is not None else value
 
 
+def without_comments(text):
+    """Remove complete HTML comments; text after an unclosed one is kept."""
+    kept, position = [], 0
+    while (start := text.find('<!--', position)) >= 0 and (end := text.find('-->', start + 4)) >= 0:
+        kept.append(text[position:start])
+        position = end + 3
+    return ''.join(kept) + text[position:]
+
+
 def document_attribution(body):
     authors, affiliations, contacts, contact_emails = [], [], [], []
     prefix = body[:65536]
     # One legacy issue template placed the proposer name in the heading itself.
-    prefix = re.sub(r'(?mi)^#{1,6}\s+([^\n]+)\n\s*<!--\s*Name\(s\) and affiliation\(s\) of whoever',
+    prefix = re.sub(r'(?mi)^#{1,6}\s+(\S[^\n]*)\n\s*<!--\s*Name\(s\) and affiliation\(s\) of whoever',
                     r'## Proposer(s)\n\n\1\n<!-- Name(s) and affiliation(s) of whoever', prefix)
-    text = re.sub(r'<!--.*?-->', '', prefix, flags=re.DOTALL)
-    text = re.sub(rf'(?mi)^(\s*\*\*(?:{FIELDS}))\*\*[ \t]+(?=\S)', r'\1:** ', text)
+    text = without_comments(prefix)
+    text = re.sub(rf'(?mi)^([^\S\n]*\*\*(?:{FIELDS}))\*\*[ \t]+(?=\S)', r'\1:** ', text)
     # A proposer field may contain a complete labelled identity, rather than
     # just a name. Split its fields before matching so country/email never
     # become part of the author. Only normalize Name inside this explicit block.
@@ -120,11 +130,11 @@ def document_attribution(body):
         normalized.append(row)
     text = '\n'.join(normalized)
     # Some submissions omit the colon after a bold metadata label.
-    text = re.sub(rf'(?mi)^(\s*\*\*(?:{FIELDS}))\*\*[ \t]+(?=\S)', r'\1:** ', text)
+    text = re.sub(rf'(?mi)^([^\S\n]*\*\*(?:{FIELDS}))\*\*[ \t]+(?=\S)', r'\1:** ', text)
     lines = text.splitlines()
     for index, row in enumerate(lines):
         lines[index] = row = re.sub(r'^\s*>\s*', '', row)
-        source = re.fullmatch(r'\*\*Source:\*\*\s+([^,\n]+),\s*(.+)', row)
+        source = re.fullmatch(r'\*\*Source:\*\*\s+([^,\s][^,\n]*),\s*(.+)', row)
         if source and any(re.match(r'\*\*Contact', line.strip(), re.I) for line in lines[index+1:index+4]):
             lines[index] = row = f'**Proposer:** {source[1]} / {source[2]}'
         if row.strip().startswith('|'):

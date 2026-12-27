@@ -65,7 +65,7 @@ def wrap_word_source(text, media):
             config[node.lineno - 1:node.end_lineno] = [node.targets[0].id + ' = ' + repr(values[node.targets[0].id]) + '\n']
     files['conf.py'] = ''.join(config).encode()
     paths = {name: 'images/word/' + name.removeprefix('media/') for name in media}
-    pattern = re.compile(r'(?m)^(\s*\.\.\s+(?:\|[^|\n]+\|\s+)?(?:image|figure)::[ \t]*)([^\n]+?)\s*$')
+    pattern = re.compile(r'(?m)^([^\S\n]*\.\.\s+(?:\|[^|\n]+\|\s+)?(?:image|figure)::[ \t]*)(\S(?:[^\n]*\S)?)\s*$')
     text = pattern.sub(lambda match: match[1] + '../' + paths[match[2].strip()]
                        if match[2].strip() in paths else match[0], text)
     files['chapters/01_contribution.rst'] = text.encode('utf-8')

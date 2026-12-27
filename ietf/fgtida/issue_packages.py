@@ -14,6 +14,17 @@ from .submission_template import PROFILE, problems, sections
 from .template_repairs import fit_text
 
 
+def listed_people(text):
+    """(name, affiliation) from list items written "- Name — Affiliation: ..."."""
+    for line in text.split('\n'):
+        item, colon, _ = line.partition(':')
+        item = item.lstrip()
+        if colon and item[:1] == '-' and item[1:2].isspace():
+            name, *affiliation = re.split(r'(?<!\s)\s+—\s+', item[1:].lstrip(), maxsplit=1)
+            if name and affiliation and affiliation[0]:
+                yield name, affiliation[0]
+
+
 def prepare_issue(original, *, title, credits, client=None):
     from .file_safety import validate_file
     validate_file(original, 'github-issue.md')
@@ -27,7 +38,7 @@ def prepare_issue(original, *, title, credits, client=None):
     except (subprocess.SubprocessError, OSError, UnicodeError) as error:
         raise ValidationError('Cannot prepare the GitHub issue reading package; the original remains unchanged.') from error
     # Only explicit document version fields count, including GitHub blockquotes.
-    normalized = re.sub(r'(?m)^\s*>\s?', '', original.decode('utf-8-sig'))
+    normalized = re.sub(r'(?m)^[^\S\n]*>\s?', '', original.decode('utf-8-sig'))
     version = declared_version(normalized) or '0.0'
     # GitHub's newer use cases declare the case owner and co-authors in a
     # quoted identification header. Read only that explicit identity material.
@@ -41,7 +52,7 @@ def prepare_issue(original, *, title, credits, client=None):
     # The normalized declaration supersedes older parsers' unsplit values
     # (e.g. "First Author; Second Author" must not become a third person).
     credits = {field: observed_credits.get(field) or credits.get(field, []) for field in CREDIT_FIELDS}
-    for name, affiliation in re.findall(r'(?m)^\s*-\s+([^\n:]+?)\s+—\s+([^\n:]+):', identity):
+    for name, affiliation in listed_people(identity):
         if name.strip() in credits['authors'] and affiliation.strip() not in credits['affiliations']:
             credits['affiliations'].append(affiliation.strip())
     _, blocks = sections(text)
@@ -58,7 +69,7 @@ def prepare_issue(original, *, title, credits, client=None):
     files = {'original/github-issue.md': original}
     # Embed only explicitly referenced, bounded GitHub-hosted images. The client
     # checks each redirect against its existing public asset-host allowlist.
-    for match in list(re.finditer(r'(?m)^(\s*\.\.\s+(?:image|figure)::\s*)(\S+)', adapted))[::-1]:
+    for match in list(re.finditer(r'(?m)^([^\S\n]*\.\.\s+(?:image|figure)::\s*)(\S+)', adapted))[::-1]:
         url = match[2]
         extension = PurePosixPath(urlsplit(url).path).suffix.lower()
         if not client or extension not in {'.png', '.jpg', '.jpeg', '.gif', '.svg'}:

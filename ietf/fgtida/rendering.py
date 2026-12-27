@@ -16,7 +16,7 @@ def preview_abstract(abstract, bodies):
     bodies = list(bodies)
     # Recognize ordinary RST and Markdown abstract sections, including numbered
     # sections. Leave all original source text and archive bytes unchanged.
-    heading = re.compile(r'(?im)^\s*(?:#{1,6}\s+|(?:\d+[.)]?\s+))?(?:\*\*)?abstract(?:\*\*)?\s*:?[ \t]*(?:\r?\n[ \t]*[=~^+#*-]{3,}[ \t]*$|$)')
+    heading = re.compile(r'(?im)^[^\S\n]*(?:#{1,6}\s+|(?:\d+[.)]?\s+))?(?:\*\*)?abstract(?:\*\*)?\s*(?::[ \t]*)?(?:\r?\n[ \t]*[=~^+#*-]{3,}[ \t]*$|$)')
     if any(heading.search(body) for body in bodies):
         return ''
     def plain(value):
@@ -48,7 +48,7 @@ def without_duplicate_title(body, title):
         # reStructuredText supports matching overlines and underlines.
         if lines[index].strip()[0] not in '`~':
             index += 1
-    line = re.sub(r'^#{1,6}\s+|\s+#+$', '', lines[index].strip()).strip('*_')
+    line = re.sub(r'^#{1,6}\s+|(?<!\s)\s+#+$', '', lines[index].strip()).strip('*_')
 
     def title_key(value):
         value = re.sub(r'\\([!-/:-@\[-`{-~])', r'\1', unescape(value))

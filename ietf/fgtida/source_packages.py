@@ -80,7 +80,7 @@ def validate_sources(files, entry):
                 raise ValidationError(f'{name} must use UTF-8 text encoding.') from error
             if len(data) > 500000:
                 raise ValidationError('Each RST chapter must be at most 500 KB.')
-            for target in re.findall(r'^\s*\.\.\s+(?:\|[^|\n]+\|\s+)?(?:image|figure|include|literalinclude)::\s*(\S+)', text, re.M):
+            for target in re.findall(r'^[^\S\n]*\.\.\s+(?:\|[^|\n]+\|\s+)?(?:image|figure|include|literalinclude)::\s*(\S+)', text, re.M):
                 resolved = posixpath.normpath(posixpath.join(str(path.parent), target))
                 if target.startswith('/') or ':' in target or '\\' in target or resolved not in files:
                     raise ValidationError(f'{name} references a missing or external file: {target}. Include the file in the source package.')
