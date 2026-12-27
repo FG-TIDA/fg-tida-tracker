@@ -33,31 +33,36 @@ import zipfile
 OFFICE_SUFFIXES = ('.docx', '.pptx', '.xlsx', '.docm', '.dotx', '.pptm', '.xlsm')
 SAFE_LINK_SCHEMES = {'http', 'https', 'mailto'}
 NEUTRAL_TARGET = 'about:blank'
-_RELATIONSHIP = re.compile(rb'<Relationship\b[^>]*?/>|<Relationship\b[^>]*?>.*?</Relationship>', re.DOTALL)
-_ATTACHED_TEMPLATE = re.compile(rb'<(?:[A-Za-z_][\w.-]*:)?attachedTemplate\b[^>]*/>')
-_TARGET = re.compile(rb'''(\bTarget\s*=\s*)(["'])(.*?)\2''', re.DOTALL)
-_EMAIL = re.compile(r'[^@\s/\\:]+@[^@\s/\\]+\.[^@\s/\\]+')
-
-
-_ATTRIBUTE = re.compile(rb'''([A-Za-z_][\w:.-]*)\s*=\s*(["'])(.*?)\2''', re.DOTALL)
+# An XML start tag may have a namespace prefix, and its quoted values may contain
+# ">" (never "<"). Possessive repeats keep damaged files from being read twice.
+_IN_TAG = rb'''(?:[^<>"']|"[^"<]*+"|'[^'<]*+')*+'''
+_PREFIX = rb'(?:[A-Za-z_][\w.-]*:)?'
+_RELATIONSHIP = re.compile(rb'<' + _PREFIX + rb'Relationship(?=[\s/>])' + _IN_TAG
+                           + rb'>(?:(?<=/>)|\s*</' + _PREFIX + rb'Relationship\s*>)?')
+_ATTACHED_TEMPLATE = re.compile(rb'<' + _PREFIX + rb'attachedTemplate(?=[\s/>])' + _IN_TAG + rb'(?<=/)>')
+_EMAIL = re.compile(r'[^@\s/\\:]+@(?=[^@\s/\\]+\Z)[^@\s/\\]+\.[^@\s/\\]+')
+_ATTRIBUTE = re.compile(rb'''(?<![\w:.-])([A-Za-z_][\w:.-]*)(\s*=\s*)(["'])(.*?)\3''', re.DOTALL)
 
 
 def _attributes(element):
-    start = element.split(b'>', 1)[0]
     values = {}
-    for name, _, value in _ATTRIBUTE.findall(start):
+    for name, _, _, value in _ATTRIBUTE.findall(element):
         values[name.decode('ascii', 'replace').rsplit(':', 1)[-1]] = html.unescape(value.decode('utf-8', 'replace'))
     return values
 
 
 def _set_target(element, value):
     escaped = value.replace('&', '&amp;').replace('"', '&quot;').replace('<', '&lt;').encode('utf-8')
-    return _TARGET.sub(lambda match: match.group(1) + b'"' + escaped + b'"', element, count=1)
+    return _ATTRIBUTE.sub(lambda match: match.group(1) + match.group(2) + b'"' + escaped + b'"'
+                          if match.group(1) == b'Target' else match.group(0), element)
 
 
 def _clean_relationships(xml, part, findings):
     """Return (new xml, removed template relationship ids)."""
     removed_templates = set()
+    original = xml
+    if xml[:2] in (b'\xff\xfe', b'\xfe\xff'):
+        xml = re.sub(r'^\s*<\?xml\b[^>]*\?>', '', xml.decode('utf-16', 'replace')).encode('utf-8')
 
     def replace(match):
         element = match.group(0)
@@ -75,14 +80,15 @@ def _clean_relationships(xml, part, findings):
                 return _set_target(element, 'mailto:' + target)
             findings.append({'part': part, 'type': kind, 'target': target[:200], 'action': 'link disabled'})
             return _set_target(element, NEUTRAL_TARGET)
-        if kind.casefold() == 'attachedtemplate':
+        if kind.casefold() == 'attachedtemplate' and element.endswith((b'/>', b'Relationship>')):
             removed_templates.add(attributes.get('Id', ''))
             findings.append({'part': part, 'type': kind, 'target': target[:200], 'action': 'template detached'})
             return b''
         findings.append({'part': part, 'type': kind, 'target': target[:200], 'action': 'external part disabled'})
         return _set_target(element, NEUTRAL_TARGET)
 
-    return _RELATIONSHIP.sub(replace, xml), removed_templates
+    cleaned = _RELATIONSHIP.sub(replace, xml)
+    return (original if cleaned == xml else cleaned), removed_templates
 
 
 def _neutralize_office(data, findings, prefix=''):

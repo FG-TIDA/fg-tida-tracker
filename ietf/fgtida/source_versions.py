@@ -94,9 +94,9 @@ def _declared_version_in_block(text):
     values = []
     prefix = text[:65536]
     field = r'(?:charter\s+|document\s+)?version'
-    for match in re.finditer(rf'(?im)^\s*(?:[-*+]\s+)?(?:\|\s*|\*\*|:)?{field}\s*(?:\*\*)?\s*[:|]\s*(?:\*\*)?\s*v?(\d+\.\d+)(?=\s|,[ \t]|\*\*|\||$)', prefix):
+    for match in re.finditer(rf'(?im)^[^\S\n]*(?:[-*+]\s+)?(?:\|\s*|\*\*|:)?{field}\s*(?:\*\*\s*)?[:|]\s*(?:\*\*\s*)?v?(\d+\.\d+)(?=\s|,[ \t]|\*\*|\||$)', prefix):
         values.append(match[1])
-    values.extend(re.findall(rf'(?im)^[ \t]*{field}[ \t]*:?[ \t]*\n[ \t]*v?(\d+\.\d+)[ \t]*(?:\n|$)', prefix))
+    values.extend(re.findall(rf'(?im)^[ \t]*{field}[ \t]*(?::[ \t]*)?\n[ \t]*v?(\d+\.\d+)[ \t]*(?:\n|$)', prefix))
     values.extend(re.findall(rf'(?im)^[ \t]*\*[ \t]+-[ \t]+(?:\*\*)?{field}(?:\*\*)?[ \t]*\n'
         r'[ \t]+-[ \t]+(?:\*\*)?v?(\d+\.\d+)(?=\s|,[ \t]|\*\*|$)', prefix))
     # A report can list other documents and their versions. Its own explicit
@@ -105,10 +105,10 @@ def _declared_version_in_block(text):
     if explicit is not None:
         return explicit
     values = list(_table_versions(prefix))
-    for match in re.finditer(r'(?im)^\s*\*\s+-\s+Version\s*\n(?P<table>(?:[ \t]+[^\n]*\n|\s*\n)+)', prefix):
-        values.extend(re.findall(r'(?m)^\s*\*\s+-\s+(?:\*\*|``)?v?(\d+\.\d+)(?:\*\*|``)?\s*$', match['table']))
-    for match in re.finditer(r'(?im)^\s*\|\s*Version\s*\|[^\n]*\n\s*\|[- :|]+\|\s*\n(?P<table>(?:\s*\|[^\n]*\n?)+)', prefix):
-        values.extend(re.findall(r'(?m)^\s*\|\s*v?(\d+\.\d+)\s*\|', match['table']))
+    for match in re.finditer(r'(?im)^[^\S\n]*\*\s+-\s+Version\s*\n(?P<table>(?:[ \t][^\n]*\n|[^\S\n]*\n)+)', prefix):
+        values.extend(re.findall(r'(?m)^[^\S\n]*\*\s+-\s+(?:\*\*|``)?v?(\d+\.\d+)(?:\*\*|``)?\s*$', match['table']))
+    for match in re.finditer(r'(?im)^[^\S\n]*\|\s*Version\s*\|[^\n]*\n\s*\|[- :|]+\|[^\S\n]*\n(?P<table>(?:\s*\|[^\n]*\n?)+)', prefix):
+        values.extend(re.findall(r'(?m)^[^\S\n]*\|\s*v?(\d+\.\d+)\s*\|', match['table']))
     return _latest_version(values)
 
 

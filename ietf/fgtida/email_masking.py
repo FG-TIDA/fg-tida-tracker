@@ -88,7 +88,7 @@ def without_addresses(text):
     text = EMAIL.sub(lambda match: match.group(0) if match.group(0) in allowed else '', text or '')
     text = re.sub(r'(?i)\b(e-?mail|courriel|tel\.?)\s*:\s*(?=[,;)]|$)', '', text)
     text = re.sub(r'\(\s*\)|<\s*>|\[\s*\]', '', text)
-    return re.sub(r'\s*[,;:]\s*$', '', re.sub(r'\s{2,}', ' ', text)).strip(' ,;:')
+    return re.sub(r'(?<!\s)\s*[,;:]\s*$', '', re.sub(r'\s{2,}', ' ', text)).strip(' ,;:')
 
 
 def _mask_text(text, allowed):

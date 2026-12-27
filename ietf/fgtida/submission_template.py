@@ -9,9 +9,9 @@ TEMPLATE_URL = 'https://fg-tida.github.io/spec-template/'
 PROFILE = 'spec-front-matter-2026-11-25'
 SECTIONS = ('Abstract', 'History', 'Authors', 'Keywords', 'Foreword')
 PLACEHOLDER = re.compile(
-    r'lorem(?:\s|,\s*)+ipsum|Not supplied\s*[—-]\s*administrator review required|'
+    r'lorem[\s,]+ipsum|Not supplied\s*[—-]\s*administrator review required|'
     r'<(?:version|title|date|acronym|Jane Doe|John Smith|Organization / Company|[^<>\n]*@example\.com)>', re.I)
-EXAMPLE_TEXT = re.compile(r'lorem(?:\s|,\s*)+ipsum|<(?:Jane Doe|John Smith|Organization / Company|[^<>\n]*@example\.com)>', re.I)
+EXAMPLE_TEXT = re.compile(r'lorem[\s,]+ipsum|<(?:Jane Doe|John Smith|Organization / Company|[^<>\n]*@example\.com)>', re.I)
 
 
 def sections(text):
@@ -52,7 +52,7 @@ def problems(text):
     if headings:
         front_start = next((index for index, label in headings if label == 'Abstract'), headings[0][0])
         prefix = '\n'.join(text.splitlines()[:front_start])
-        if re.search(r'(?m)^\s*(?:\.\.\s+(?:\|[^|]+\|\s+)?(?:image|figure|list-table|csv-table)::|[+|])', prefix):
+        if re.search(r'(?m)^[^\S\n]*(?:\.\.\s+(?:\|[^|]+\|\s+)?(?:image|figure|list-table|csv-table)::|[+|])', prefix):
             issues.append('Start with the document title, not logos or cover tables. Put supporting figures and tables in the document body.')
     positions = []
     for label in SECTIONS:

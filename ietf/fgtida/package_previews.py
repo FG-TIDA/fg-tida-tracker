@@ -10,7 +10,7 @@ from .source_packages import unpack, rst_chapters
 
 IMAGE_TYPES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
                '.gif': 'image/gif', '.svg': 'image/svg+xml'}
-IMAGE_DIRECTIVE = re.compile(r'(?m)^([ \t]*\.\.[ \t]+(?:\|[^|\n]+\|[ \t]+)?(?:image|figure)::[ \t]*)([^\n]+?)[ \t]*$')
+IMAGE_DIRECTIVE = re.compile(r'(?m)^([ \t]*\.\.[ \t]+(?:\|[^|\n]+\|[ \t]+)?(?:image|figure)::[ \t]*)([^ \t\n](?:[^\n]*[^ \t\n])?)[ \t]*$')
 INCLUDE_DIRECTIVE = re.compile(r'^([ \t]*)\.\.[ \t]+include::[ \t]*(\S+)[ \t]*$')
 DIAGRAM_DIRECTIVE = re.compile(r'^([ \t]*)\.\.[ \t]+(mermaid|graphviz|uml|plantuml|drawio)::[ \t]*(.*)$')
 
@@ -75,8 +75,8 @@ def chapters(data, asset_url):
                     if export:
                         url = asset_url(export)
                         image_urls.add(url)
-                        caption = re.search(r'(?m)^\s*:caption:\s*(.+)$', block)
-                        alt = re.search(r'(?m)^\s*:alt:\s*(.+)$', block)
+                        caption = re.search(r'(?m)^[^\S\n]*:caption:\s*(.+)$', block)
+                        alt = re.search(r'(?m)^[^\S\n]*:alt:\s*(.+)$', block)
                         output.append(diagram[1] + '.. figure:: ' + url + '\n')
                         if alt:
                             output.append(diagram[1] + '   :alt: ' + alt[1] + '\n')
