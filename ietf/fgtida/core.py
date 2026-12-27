@@ -55,18 +55,23 @@ def template_package_url(doc):
     return doc.external_url if url.scheme in ('https', 'http') else ''
 
 
+# Category of the working groups' own meetings, apart from Focus Group meetings.
+GROUP_MEETING = 'Working group meeting'
+
+
 def meetings():
     return Meeting.objects.filter(type_id='tida')
 
 
 def current_meeting():
-    """The meeting under way, else the next one, else the most recent."""
+    """The Focus Group meeting under way, else the next one, else the most recent."""
     from datetime import timedelta
     today = timezone.localdate()
-    recent = meetings().filter(date__lte=today).order_by('-date').first()
+    records = meetings().exclude(category__name=GROUP_MEETING)
+    recent = records.filter(date__lte=today).order_by('-date').first()
     if recent and recent.date + timedelta(days=max(recent.days, 1) - 1) >= today:
         return recent
-    return meetings().filter(date__gte=today).order_by('date').first() or recent
+    return records.filter(date__gte=today).order_by('date').first() or recent
 
 
 def actor_for(user=None):
@@ -163,6 +168,16 @@ def can_mark_incubated(user):
         return True
     from ietf.group.models import Role
     return Role.objects.filter(group__type_id='wg', person__user=user, name_id__in=['chair', 'cochair']).exists()
+
+
+def can_schedule_meetings(user, group):
+    """Administrators, or a chair/co-chair of this working group (not editors)."""
+    if not can_manage_group(user, group):
+        return False
+    if user.is_superuser or user.has_perm('group.change_group'):
+        return True
+    from ietf.group.models import Role
+    return Role.objects.filter(group=group, person__user=user, name_id__in=['chair', 'cochair']).exists()
 
 
 def can_manage_group(user, group):

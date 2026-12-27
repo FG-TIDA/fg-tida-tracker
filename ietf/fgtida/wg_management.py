@@ -3,7 +3,8 @@
 They may only, for their own working group: change contribution/document
 status along the defined workflow, move contributions between their working group and the "NWI for
 Incubation" stream (which has no chairs or editors of its own), link deliverables from GitHub for the
-scheduled synchronization, and choose its participants among registered users.
+scheduled synchronization, and choose its participants among registered users. Chairs and co-chairs also
+announce the group's meetings.
 """
 import uuid
 from urllib.parse import urlencode
@@ -19,7 +20,7 @@ from django.views.decorators.http import require_http_methods
 from ietf.group.models import GroupEvent, Role
 from ietf.group.utils import save_group_in_history
 from ietf.person.models import Person
-from . import core
+from . import core, wg_meetings
 from .models import Contribution, GitHubAccount, GitHubJob, GitHubRepository
 from .work_items import TRANSITIONS, state_of, transition
 
@@ -177,6 +178,8 @@ def manage(request, acronym):
     group = get_object_or_404(core.groups().filter(type_id='wg').select_related('tida_configuration__github_account'), acronym=acronym)
     if not core.can_manage_group(request.user, group):
         raise Http404
+    can_schedule = core.can_schedule_meetings(request.user, group)
+    meeting_form = wg_meetings.MeetingForm()
     if request.method == 'POST':
         action = request.POST.get('action')
         try:
@@ -204,6 +207,15 @@ def manage(request, acronym):
             elif action == 'deliverable':
                 created = link_deliverable(group, request.POST.get('url', ''), request.user)
                 messages.success(request, 'Deliverable linked. ' + ('It is checked now and then every two hours.' if created else 'Added to the tracked repository.'))
+            elif action == 'add_meeting' and can_schedule:
+                meeting_form = wg_meetings.MeetingForm(request.POST)
+                if not meeting_form.is_valid():
+                    raise ValidationError([error for errors in meeting_form.errors.values() for error in errors])
+                meeting = wg_meetings.create(group, request.user, meeting_form.cleaned_data)
+                messages.success(request, f'“{meeting.title}” added to the Meetings page.')
+            elif action == 'cancel_meeting' and can_schedule:
+                meeting = wg_meetings.cancel(group, posted_id(request, 'meeting'), request.user)
+                messages.success(request, f'“{meeting.title}” cancelled.')
             elif action in {'add_member', 'remove_member'}:
                 messages.success(request, change_membership(group, request.user,
                     add=posted_id(request, 'person') if action == 'add_member' else None,
@@ -244,6 +256,7 @@ def manage(request, acronym):
         item.state_label = 'Incubated' if item.state_slug == 'incubated' else 'Submitted'
     return render(request, 'fgtida/group_manage.html', {
         'group': group, 'group_obj': group, 'section': 'manage', 'pending': pending, 'incubated': incubated,
+        'meeting_form': meeting_form if can_schedule else None, 'upcoming_meetings': wg_meetings.upcoming(group, own=True),
         'can_incubate': core.can_mark_incubated(request.user), 'page': page, 'rows': rows,
         'query': query, 'queryargs': urlencode({'q': query, 'people': people_query}), 'members': members, 'candidates': candidates, 'people_query': people_query,
         'sources': sources, 'organizations': [account.organization for account in allowed_accounts(group)]})

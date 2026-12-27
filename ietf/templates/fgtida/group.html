@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load fgtida %}
+{% extends "base.html" %}{% load tz fgtida %}
 {% block title %}{{ group.name }} | FG-TIDA{% endblock %}
 {% block content %}{% include 'fgtida/group_tabs.html' %}
 {% if section == 'about' %}<div class="row g-4 fgtida-wg-about">
@@ -16,12 +16,16 @@
 <section class="fgtida-wg-card mb-3" aria-labelledby="wg-leaders"><h2 id="wg-leaders" class="h6 fgtida-wg-card-title">Leadership</h2>
 <ul class="list-unstyled mb-0 fgtida-wg-people">{% for role in leaders %}<li><span class="fgtida-wg-avatar" aria-hidden="true">{{ role.person.name|slice:":1" }}</span><span><a href="{% url 'fgtida:person' role.person.pk %}">{{ role.person.name }}</a><br><span class="small text-body-secondary">{{ role.name.name }}</span></span></li>{% empty %}<li class="text-body-secondary small">To be announced.</li>{% endfor %}</ul>
 {% if perms.group.add_role %}<p class="small mt-3 mb-0"><a href="{% url 'admin:group_role_add' %}?group={{ group.pk }}">Add a chair, editor or member</a></p>{% endif %}</section>
+<section class="fgtida-wg-card mb-3" aria-labelledby="wg-meetings"><h2 id="wg-meetings" class="h6 fgtida-wg-card-title">Meetings</h2>
+<ul class="list-unstyled mb-2 fgtida-wg-links">{% localtime off %}{% for meeting in upcoming_meetings %}<li><i class="bi bi-calendar-event" aria-hidden="true"></i> <span><a href="{% url 'fgtida:meeting' meeting.number %}">{{ meeting.display_title }}</a><br><span class="small text-body-secondary">{{ meeting.date|date:"j F Y" }}{% if meeting.days > 1 %} - {{ meeting.end_date|date:"j F Y" }}{% endif %}{% if meeting.starts_at %}, {{ meeting.starts_at|date:"H:i" }}–{{ meeting.ends_at|date:"H:i" }} {{ meeting.starts_at|date:"T" }}{% endif %}{% if meeting.city %} · {{ meeting.city }}{% endif %}</span></span></li>{% empty %}<li class="text-body-secondary small">No upcoming meeting announced.</li>{% endfor %}{% endlocaltime %}</ul>
+<p class="small mb-0"><a href="{% url 'fgtida:group-meetings' group.acronym %}">Upcoming meetings</a> · <a href="{% url 'fgtida:group-past' group.acronym %}">Past meetings</a></p></section>
 <section class="fgtida-wg-card mb-3" aria-labelledby="wg-links"><h2 id="wg-links" class="h6 fgtida-wg-card-title">Links</h2><ul class="list-unstyled mb-0 fgtida-wg-links">
 {% if charter %}<li><i class="bi bi-file-earmark-text" aria-hidden="true"></i> <a href="{% url 'fgtida:charter' group.acronym %}">Charter</a></li>{% endif %}
 {% if github_organization %}<li><i class="bi bi-github" aria-hidden="true"></i> <a href="https://github.com/{{ github_organization }}">github.com/{{ github_organization }}</a></li>{% endif %}
 {% if group.list_subscribe %}<li><i class="bi bi-envelope" aria-hidden="true"></i> <a href="{{ group.list_subscribe }}">Subscribe to the mailing list</a></li>{% elif group.list_email %}<li><i class="bi bi-envelope" aria-hidden="true"></i> {{ group.list_email }}</li>{% endif %}
+{% if group.type_id == 'wg' %}<li><i class="bi bi-envelope-plus" aria-hidden="true"></i> <a href="{{ mailing_list_help }}">How to sign up for the mailing list</a></li>{% endif %}
 {% for resource in resources %}<li><i class="bi bi-link-45deg" aria-hidden="true"></i> <a href="{{ resource.url }}">{{ resource.name }}</a></li>{% endfor %}
-{% if not charter and not github_organization and not group.list_subscribe and not group.list_email and not resources %}<li class="text-body-secondary small">No links yet.</li>{% endif %}
+{% if group.type_id != 'wg' and not charter and not github_organization and not group.list_subscribe and not group.list_email and not resources %}<li class="text-body-secondary small">No links yet.</li>{% endif %}
 </ul></section>
 {% if perms.group.change_group %}<a class="btn btn-outline-primary btn-sm" href="{% url 'admin:group_group_change' group.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Edit group</a>{% endif %}
 </aside></div>
