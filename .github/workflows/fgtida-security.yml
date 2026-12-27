@@ -67,7 +67,7 @@ jobs:
         run: docker build -f deploy/Dockerfile -t release-check:local .
       - name: Scan for fixable high and critical vulnerabilities
         if: steps.scope.outputs.build == 'yes'
-        run: |
+        run: |   #0.77.0 as current version to be runned
           docker save release-check:local -o "$RUNNER_TEMP/image.tar"
           docker run --rm -v "$RUNNER_TEMP/image.tar:/image.tar:ro" \
             aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
