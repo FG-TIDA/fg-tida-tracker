@@ -17,8 +17,10 @@ from ietf.group.models import Role
 from ietf.person.models import Person
 from . import core
 from .page_cache import public_page
-from . import workflow
+from . import workflow, wg_meetings
 from .models import Contribution, PublicDocumentType
+
+MAILING_LIST_HELP = 'https://www.itu.int/en/ITU-T/focusgroups/tida/Pages/reg.aspx'
 
 
 def owned_contribution(document, user):
@@ -406,7 +408,8 @@ def group(request, acronym, section='about'):
     if section == 'about':
         context.update(document_count=group_documents.count(),
             deliverable_count=group_documents.filter(tags__slug='tida-deliverables').distinct().count(),
-            member_count=Person.objects.filter(role__group=group).distinct().count())
+            member_count=Person.objects.filter(role__group=group).distinct().count(),
+            upcoming_meetings=wg_meetings.upcoming(group)[:3], mailing_list_help=MAILING_LIST_HELP)
     if section == 'charter' and charter:
         from .rendering import without_duplicate_title
         from .file_safety import safe_document_text
@@ -456,9 +459,10 @@ def meetings(request, scope='upcoming', acronym=None):
         records = records.filter(date__year=int(year))
     params = request.GET.copy()
     params.pop('page', None)
-    return render(request, 'fgtida/meetings.html', {'scope': scope,
-        'page': Paginator(records.prefetch_related('session_set', Prefetch('session_set',
-            queryset=Session.objects.with_current_status(), to_attr='workflow_sessions')), 25).get_page(request.GET.get('page')),
+    page = Paginator(records.prefetch_related('session_set', Prefetch('session_set',
+            queryset=Session.objects.with_current_status(), to_attr='workflow_sessions')), 25).get_page(request.GET.get('page'))
+    wg_meetings.add_times(page.object_list)
+    return render(request, 'fgtida/meetings.html', {'scope': scope, 'page': page,
         'selected_status': status, 'session_states': [(slug, label) for slug, (label, color) in workflow.SESSION_STATES.items()],
         'group_obj': group_obj, 'section': 'meetings', 'groups': core.groups(), 'selected_group': group_slug,
         'query': query, 'year': year, 'queryargs': params.urlencode()})

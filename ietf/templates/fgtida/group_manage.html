@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load fgtida %}
+{% extends "base.html" %}{% load tz fgtida %}
 {% block title %}Manage {{ group.name }} | FG-TIDA{% endblock %}
 {% block content %}{% include 'fgtida/group_tabs.html' %}{% group_number group as wg_number %}{% firstof wg_number|upper group.acronym as wg_label %}
 <div class="row g-4">
@@ -24,7 +24,12 @@
 </div>
 
 <div class="col-xl-4">
-<section class="fgtida-wg-card mb-4" aria-labelledby="manage-deliverables"><h2 id="manage-deliverables" class="h5">Deliverables from GitHub</h2>
+{% if meeting_form %}<section class="fgtida-wg-card mb-4" aria-labelledby="manage-meetings"><h2 id="manage-meetings" class="h5">Meetings</h2>
+<p class="small text-body-secondary">Add the group's online, on-site or hybrid meetings. They appear on this working group's pages and in its calendar; past meetings can be recorded too.</p>
+<ul class="list-unstyled small mb-3">{% localtime off %}{% for meeting in upcoming_meetings %}<li class="d-flex justify-content-between align-items-start gap-2 mb-2"><span><a href="{% url 'fgtida:meeting' meeting.number %}">{{ meeting.display_title }}</a><br>{{ meeting.date|date:"j F Y" }}{% if meeting.starts_at %}, {{ meeting.starts_at|date:"H:i" }}–{{ meeting.ends_at|date:"H:i" }} {{ meeting.starts_at|date:"T" }}{% endif %} · {{ meeting.city }}</span><form method="post">{% csrf_token %}<input type="hidden" name="action" value="cancel_meeting"><input type="hidden" name="meeting" value="{{ meeting.pk }}"><button class="btn btn-sm btn-link text-danger p-0" aria-label="Cancel {{ meeting.display_title }}, {{ meeting.date|date:"j F Y" }}">Cancel meeting</button></form></li>{% empty %}<li class="text-body-secondary">No upcoming meeting.</li>{% endfor %}{% endlocaltime %}</ul>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="add_meeting">{% for field in meeting_form %}<div class="mb-2"><label for="{{ field.id_for_label }}" class="form-label mb-1">{{ field.label }}</label>{{ field }}</div>{% endfor %}<button class="btn btn-primary w-100">Add meeting</button></form></section>
+
+{% endif %}<section class="fgtida-wg-card mb-4" aria-labelledby="manage-deliverables"><h2 id="manage-deliverables" class="h5">Deliverables from GitHub</h2>
 <p class="small text-body-secondary">Paste the GitHub link of the deliverable's main file. The tracker checks it for updates every two hours.{% if organizations %} Allowed organizations: {{ organizations|join:", " }}.{% endif %}</p>
 <form method="post" class="mb-3">{% csrf_token %}<input type="hidden" name="action" value="deliverable"><label for="deliverable-url" class="form-label">GitHub file link</label><input id="deliverable-url" name="url" type="url" required class="form-control mb-2" placeholder="https://github.com/organization/repository/blob/main/src/doc/index.rst"><button class="btn btn-primary w-100">Add deliverable</button></form>
 <ul class="list-unstyled mb-0 small fgtida-wg-links">{% for source in sources %}{% for path in source.paths %}<li><i class="bi bi-github" aria-hidden="true"></i> <a href="{{ source.url }}/blob/{{ source.branch }}/{{ path }}">{{ source.name }}/{{ path }}</a>{% if source.last_error %} <span class="text-danger">· {{ source.last_error }}</span>{% elif source.last_sync %} <span class="text-body-secondary">· checked {{ source.last_sync|date:"j M H:i" }}</span>{% else %} <span class="text-body-secondary">· waiting for first check</span>{% endif %}</li>{% endfor %}{% empty %}<li class="text-body-secondary">No deliverables linked yet.</li>{% endfor %}</ul></section>
